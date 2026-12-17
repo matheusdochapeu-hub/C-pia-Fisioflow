@@ -988,6 +988,65 @@
   .chip-fast:active {
     transform: scale(0.96);
   }
+  .chip-fast-manage {
+    border-style: dashed;
+    border-color: var(--primary);
+    color: var(--primary-deep);
+    background: var(--primary-soft);
+    font-weight: 700;
+  }
+  .qs-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.56);
+    z-index: 10050;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 14px;
+    backdrop-filter: blur(2px);
+  }
+  @media (min-width: 560px) {
+    .qs-overlay { align-items: center; }
+  }
+  .qs-card {
+    width: 100%;
+    max-width: 500px;
+    max-height: 88vh;
+    overflow-y: auto;
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 18px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
+    border: 1px solid var(--line);
+  }
+  .qs-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-xs);
+    background: var(--bg);
+  }
+  .qs-item-actions {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .qs-icon-btn {
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    border-radius: 7px;
+    padding: 4px 7px;
+    font-size: 12px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .qs-icon-btn:hover { background: var(--primary-soft); border-color: var(--primary); }
+  .qs-icon-btn.del:hover { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
 
   .btn-dev-secret {
     display: none !important;
@@ -3666,6 +3725,321 @@ function appendQuickText(targetId, text){
   el.focus();
 }
 
+var DEFAULT_QUICK_ESTADO = [
+  { id: 'est_1', label: '🟢 Sem dor / Estável', text: 'Sem queixas álgicas, estado geral estável e comunicativo.' },
+  { id: 'est_2', label: '🟡 Dor leve (EVA 2-3)', text: 'Relata dor leve na região afetada (EVA 2-3/10).' },
+  { id: 'est_3', label: '🟠 Dor moderada (EVA 5-6)', text: 'Queixa de dor moderada aos movimentos (EVA 5-6/10).' },
+  { id: 'est_4', label: '💪 Boa disposição', text: 'Boa disposição física, motivado(a) e colaborativo(a).' },
+  { id: 'est_5', label: '🚶 Melhora na marcha', text: 'Relata melhora progressiva na mobilidade e marcha diária.' }
+];
+
+var DEFAULT_QUICK_CONDUTAS = [
+  { id: 'cond_1', label: '+ Cinesioterapia', text: 'Cinesioterapia motora ativa/assistida.' },
+  { id: 'cond_2', label: '+ Alongamentos', text: 'Alongamentos globais de cadeia anterior e posterior.' },
+  { id: 'cond_3', label: '+ Treino de Marcha', text: 'Treino de marcha com transferência de peso e equilíbrio.' },
+  { id: 'cond_4', label: '+ Fortalecimento MMII', text: 'Fortalecimento muscular de membros inferiores (MMII).' },
+  { id: 'cond_5', label: '+ Eletroterapia TENS', text: 'Eletroterapia analgésica (TENS convencional, 100Hz, 30 min).' },
+  { id: 'cond_6', label: '+ Mobilização articular', text: 'Mobilização articular passiva e descompressão.' },
+  { id: 'cond_7', label: '+ Respiração', text: 'Exercícios respiratórios diafragmáticos e padrão ventilatório.' },
+  { id: 'cond_8', label: '+ Crioterapia', text: 'Crioterapia local por 20 minutos pós-exercícios.' }
+];
+
+function getQuickShortcutsStorageKey(kind){
+  return kind === 'estado' ? 'ff_quick_estado_v1' : 'ff_quick_condutas_v1';
+}
+
+function getQuickShortcutsSheetKey(kind){
+  return kind === 'estado' ? 'AtalhosEstadoClinico' : 'AtalhosCondutas';
+}
+
+function getQuickShortcutsDefaults(kind){
+  var base = kind === 'estado' ? DEFAULT_QUICK_ESTADO : DEFAULT_QUICK_CONDUTAS;
+  return base.map(function(it){ return { id: it.id, label: it.label, text: it.text }; });
+}
+
+function sanitizeQuickShortcutsList(list){
+  if(!Array.isArray(list)) return [];
+  var out = [];
+  for(var i = 0; i < list.length; i++){
+    var it = list[i];
+    if(!it || typeof it !== 'object') continue;
+    var label = String(it.label || '').trim();
+    var text = String(it.text || '').trim();
+    if(!label || !text) continue;
+    out.push({
+      id: String(it.id || ('qs_' + Date.now() + '_' + i)),
+      label: label.slice(0, 60),
+      text: text.slice(0, 500)
+    });
+  }
+  return out;
+}
+
+function getQuickShortcuts(kind){
+  var key = getQuickShortcutsStorageKey(kind);
+  try {
+    var raw = localStorage.getItem(key);
+    if(raw !== null){
+      var parsed = JSON.parse(raw);
+      if(Array.isArray(parsed)){
+        return sanitizeQuickShortcutsList(parsed);
+      }
+    }
+  } catch(e){}
+  return getQuickShortcutsDefaults(kind);
+}
+
+function saveQuickShortcuts(kind, list, skipCloud){
+  var clean = sanitizeQuickShortcutsList(list);
+  var key = getQuickShortcutsStorageKey(kind);
+  try { localStorage.setItem(key, JSON.stringify(clean)); } catch(e){}
+  if(!skipCloud && typeof scriptUrl === 'function' && scriptUrl() !== 'demo' && typeof getActiveUsuarioId === 'function' && getActiveUsuarioId()){
+    var cfgPatch = {};
+    cfgPatch[getQuickShortcutsSheetKey(kind)] = JSON.stringify(clean);
+    postAction({ action: 'save_config', usuarioId: getActiveUsuarioId(), config: cfgPatch }).catch(function(){});
+  }
+  return clean;
+}
+
+function hydrateQuickShortcutsFromConfig(cfg){
+  if(!cfg || typeof cfg !== 'object') return;
+  ['estado', 'condutas'].forEach(function(kind){
+    var sheetKey = getQuickShortcutsSheetKey(kind);
+    if(cfg[sheetKey] !== undefined && cfg[sheetKey] !== null && String(cfg[sheetKey]).trim() !== ''){
+      try {
+        var parsed = typeof cfg[sheetKey] === 'string' ? JSON.parse(cfg[sheetKey]) : cfg[sheetKey];
+        if(Array.isArray(parsed)){
+          saveQuickShortcuts(kind, parsed, true);
+        }
+      } catch(e){}
+    }
+  });
+}
+
+function applyQuickShortcutByIndex(kind, targetId, idx){
+  var list = getQuickShortcuts(kind);
+  var item = list[idx];
+  if(item && item.text){
+    appendQuickText(targetId, item.text);
+  }
+}
+
+function renderQuickShortcutChips(kind, targetId, containerId){
+  var box = document.getElementById(containerId);
+  if(!box) return;
+  var list = getQuickShortcuts(kind);
+  box.innerHTML = '';
+
+  list.forEach(function(item, idx){
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'chip-fast';
+    btn.title = item.text;
+    btn.textContent = item.label;
+    btn.onclick = function(){ applyQuickShortcutByIndex(kind, targetId, idx); };
+    box.appendChild(btn);
+  });
+
+  var addBtn = document.createElement('button');
+  addBtn.type = 'button';
+  addBtn.className = 'chip-fast chip-fast-manage';
+  addBtn.textContent = '+ Novo / Editar';
+  addBtn.title = 'Cadastrar, editar ou remover botões rápidos';
+  addBtn.onclick = function(){ openQuickShortcutsManager(kind, targetId, containerId, true); };
+  box.appendChild(addBtn);
+}
+
+var _qsEditingIdx = -1;
+function closeQuickShortcutsManager(){
+  var ov = document.getElementById('quickShortcutsOverlay');
+  if(ov) ov.remove();
+  _qsEditingIdx = -1;
+}
+
+function openQuickShortcutsManager(kind, targetId, containerId, focusAdd){
+  closeQuickShortcutsManager();
+  _qsEditingIdx = -1;
+  var titleLabel = kind === 'estado' ? 'Atalhos · Estado Clínico Geral' : 'Atalhos · Condutas';
+
+  var ov = document.createElement('div');
+  ov.id = 'quickShortcutsOverlay';
+  ov.className = 'qs-overlay';
+  ov.onclick = function(ev){ if(ev.target === ov) closeQuickShortcutsManager(); };
+
+  ov.innerHTML = '<div class="qs-card" role="dialog" aria-modal="true">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;border-bottom:1px solid var(--line);padding-bottom:8px;">' +
+      '<h3 style="margin:0;font-size:17px;color:var(--primary-deep);">⚙️ ' + escapeHtml(titleLabel) + '</h3>' +
+      '<button type="button" class="btn ghost small" id="qsCloseTopBtn" style="width:auto;padding:3px 9px;">✕</button>' +
+    '</div>' +
+    '<p style="font-size:12px;color:var(--ink-soft);margin:0 0 10px;line-height:1.45;">' +
+      'Crie, edite, reordene ou remova seus botões de 1 toque. Tudo fica salvo automaticamente para <strong>todas as evoluções</strong> (novas e editadas).' +
+    '</p>' +
+    '<div style="background:var(--bg);border:1px solid var(--line-strong);border-radius:10px;padding:10px 12px;margin-bottom:12px;">' +
+      '<div id="qsFormHeading" style="font-size:12px;font-weight:700;color:var(--primary-deep);margin-bottom:6px;">➕ Novo botão rápido</div>' +
+      '<label style="display:block;font-size:11.5px;font-weight:600;margin-bottom:3px;">Nome curto do botão *</label>' +
+      '<input id="qsLabelInput" maxlength="60" placeholder="Ex: + Treino funcional" style="margin-bottom:8px;">' +
+      '<label style="display:block;font-size:11.5px;font-weight:600;margin-bottom:3px;">Texto inserido na evolução *</label>' +
+      '<textarea id="qsTextInput" maxlength="500" rows="2" placeholder="Ex: Realizado treino funcional com boa tolerância." style="margin-bottom:8px;"></textarea>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+        '<button type="button" class="btn primary small" id="qsSaveItemBtn" style="flex:1;">➕ Adicionar botão</button>' +
+        '<button type="button" class="btn ghost small hidden" id="qsCancelEditBtn" style="width:auto;">Cancelar edição</button>' +
+      '</div>' +
+    '</div>' +
+    '<div style="font-size:12px;font-weight:700;color:var(--ink);margin-bottom:6px;">Seus botões salvos (<span id="qsCountSpan">0</span>):</div>' +
+    '<div id="qsItemsList" style="display:flex;flex-direction:column;gap:6px;max-height:230px;overflow-y:auto;margin-bottom:12px;"></div>' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px;">' +
+      '<button type="button" class="btn ghost small" id="qsResetBtn" style="width:auto;font-size:11.5px;">↺ Restaurar padrão</button>' +
+      '<button type="button" class="btn primary small" id="qsDoneBtn" style="width:auto;padding:7px 18px;">✓ Concluir</button>' +
+    '</div>' +
+  '</div>';
+
+  document.body.appendChild(ov);
+
+  function refreshAll(){
+    renderQuickShortcutChips(kind, targetId, containerId);
+    renderManagerList();
+  }
+
+  function resetForm(){
+    _qsEditingIdx = -1;
+    var lbl = document.getElementById('qsLabelInput');
+    var txt = document.getElementById('qsTextInput');
+    var hd = document.getElementById('qsFormHeading');
+    var saveBtn = document.getElementById('qsSaveItemBtn');
+    var cancelBtn = document.getElementById('qsCancelEditBtn');
+    if(lbl) lbl.value = '';
+    if(txt) txt.value = '';
+    if(hd) hd.textContent = '➕ Novo botão rápido';
+    if(saveBtn) saveBtn.textContent = '➕ Adicionar botão';
+    if(cancelBtn) cancelBtn.classList.add('hidden');
+  }
+
+  function renderManagerList(){
+    var listEl = document.getElementById('qsItemsList');
+    var cntEl = document.getElementById('qsCountSpan');
+    if(!listEl) return;
+    var list = getQuickShortcuts(kind);
+    if(cntEl) cntEl.textContent = String(list.length);
+    listEl.innerHTML = '';
+
+    if(list.length === 0){
+      listEl.innerHTML = '<div style="font-size:12px;color:var(--ink-soft);text-align:center;padding:12px;">Nenhum botão cadastrado. Adicione acima ou restaure o padrão.</div>';
+      return;
+    }
+
+    list.forEach(function(it, idx){
+      var row = document.createElement('div');
+      row.className = 'qs-item';
+      row.innerHTML =
+        '<div style="min-width:0;flex:1;">' +
+          '<div style="font-size:12.5px;font-weight:700;color:var(--ink);">' + escapeHtml(it.label) + '</div>' +
+          '<div style="font-size:11.5px;color:var(--ink-soft);line-height:1.35;margin-top:2px;word-break:break-word;">' + escapeHtml(it.text) + '</div>' +
+        '</div>' +
+        '<div class="qs-item-actions"></div>';
+
+      var act = row.querySelector('.qs-item-actions');
+
+      var btnUp = document.createElement('button');
+      btnUp.type = 'button'; btnUp.className = 'qs-icon-btn'; btnUp.textContent = '↑'; btnUp.title = 'Subir';
+      btnUp.disabled = (idx === 0);
+      btnUp.onclick = function(){
+        var cur = getQuickShortcuts(kind);
+        if(idx > 0){
+          var tmp = cur[idx - 1]; cur[idx - 1] = cur[idx]; cur[idx] = tmp;
+          saveQuickShortcuts(kind, cur);
+          resetForm();
+          refreshAll();
+        }
+      };
+
+      var btnDown = document.createElement('button');
+      btnDown.type = 'button'; btnDown.className = 'qs-icon-btn'; btnDown.textContent = '↓'; btnDown.title = 'Descer';
+      btnDown.disabled = (idx === list.length - 1);
+      btnDown.onclick = function(){
+        var cur = getQuickShortcuts(kind);
+        if(idx < cur.length - 1){
+          var tmp = cur[idx + 1]; cur[idx + 1] = cur[idx]; cur[idx] = tmp;
+          saveQuickShortcuts(kind, cur);
+          resetForm();
+          refreshAll();
+        }
+      };
+
+      var btnEdit = document.createElement('button');
+      btnEdit.type = 'button'; btnEdit.className = 'qs-icon-btn'; btnEdit.textContent = '✏️'; btnEdit.title = 'Editar';
+      btnEdit.onclick = function(){
+        _qsEditingIdx = idx;
+        var lbl = document.getElementById('qsLabelInput');
+        var txt = document.getElementById('qsTextInput');
+        var hd = document.getElementById('qsFormHeading');
+        var saveBtn = document.getElementById('qsSaveItemBtn');
+        var cancelBtn = document.getElementById('qsCancelEditBtn');
+        if(lbl) lbl.value = it.label;
+        if(txt) txt.value = it.text;
+        if(hd) hd.textContent = '✏️ Editando botão: ' + it.label;
+        if(saveBtn) saveBtn.textContent = '💾 Salvar alterações';
+        if(cancelBtn) cancelBtn.classList.remove('hidden');
+        if(lbl) lbl.focus();
+      };
+
+      var btnDel = document.createElement('button');
+      btnDel.type = 'button'; btnDel.className = 'qs-icon-btn del'; btnDel.textContent = '🗑️'; btnDel.title = 'Remover';
+      btnDel.onclick = function(){
+        var cur = getQuickShortcuts(kind);
+        cur.splice(idx, 1);
+        saveQuickShortcuts(kind, cur);
+        resetForm();
+        refreshAll();
+        showToast('Botão removido!', 'ok');
+      };
+
+      act.appendChild(btnUp);
+      act.appendChild(btnDown);
+      act.appendChild(btnEdit);
+      act.appendChild(btnDel);
+      listEl.appendChild(row);
+    });
+  }
+
+  document.getElementById('qsCloseTopBtn').onclick = closeQuickShortcutsManager;
+  document.getElementById('qsDoneBtn').onclick = closeQuickShortcutsManager;
+  document.getElementById('qsCancelEditBtn').onclick = resetForm;
+  document.getElementById('qsResetBtn').onclick = function(){
+    if(!confirm('Restaurar os botões padrão originais? Seus botões personalizados serão substituídos.')) return;
+    saveQuickShortcuts(kind, getQuickShortcutsDefaults(kind));
+    resetForm();
+    refreshAll();
+    showToast('Padrão restaurado!', 'ok');
+  };
+  document.getElementById('qsSaveItemBtn').onclick = function(){
+    var lblInp = document.getElementById('qsLabelInput');
+    var txtInp = document.getElementById('qsTextInput');
+    var label = lblInp ? lblInp.value.trim() : '';
+    var text = txtInp ? txtInp.value.trim() : '';
+    if(!label || !text){
+      alert('Preencha o nome curto do botão e o texto que será inserido na evolução.');
+      return;
+    }
+    var cur = getQuickShortcuts(kind);
+    if(_qsEditingIdx >= 0 && _qsEditingIdx < cur.length){
+      cur[_qsEditingIdx] = { id: cur[_qsEditingIdx].id, label: label, text: text };
+      showToast('Botão atualizado!', 'ok');
+    } else {
+      cur.push({ id: 'qs_' + Date.now().toString(36), label: label, text: text });
+      showToast('Novo botão salvo para todas as evoluções!', 'ok');
+    }
+    saveQuickShortcuts(kind, cur);
+    resetForm();
+    refreshAll();
+  };
+
+  renderManagerList();
+  if(focusAdd){
+    var lblFocus = document.getElementById('qsLabelInput');
+    if(lblFocus) setTimeout(function(){ lblFocus.focus(); }, 50);
+  }
+}
+
 function applyClinicalTemplate(type){
   var templates = {
     lombalgia: {
@@ -4107,6 +4481,9 @@ async function loadData(opts){
           config.gasPrice = parsedGas;
           try { localStorage.setItem('ff_gas_price', String(config.gasPrice)); } catch(e){}
         }
+      }
+      if(typeof hydrateQuickShortcutsFromConfig === 'function'){
+        hydrateQuickShortcutsFromConfig(cfg);
       }
       try { localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); } catch(e){}
     }
@@ -6189,31 +6566,19 @@ function openNewEvolution(preSelectPatientId, preSelectDate, preSelectHora){
 
       '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;margin-bottom:4px;">' +
         '<label style="margin:0;font-size:12px;font-weight:600;color:var(--ink);">Estado clínico geral</label>' +
-        '<span style="font-size:11px;color:var(--ink-soft);">Atalhos de 1 toque:</span>' +
+        '<button type="button" class="btn ghost small" style="width:auto;padding:3px 8px;font-size:11px;" onclick="openQuickShortcutsManager(\'estado\', \'newEvoEstado\', \'newEvoEstadoChips\')">⚙️ Editar atalhos</button>' +
       '</div>' +
-      '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;">' +
-        '<button type="button" class="chip-fast" onclick="appendQuickText(\'newEvoEstado\', \'Sem queixas álgicas, estado geral estável e comunicativo.\')">🟢 Sem dor / Estável</button>' +
-        '<button type="button" class="chip-fast" onclick="appendQuickText(\'newEvoEstado\', \'Relata dor leve na região afetada (EVA 2-3/10).\')">🟡 Dor leve (EVA 2-3)</button>' +
-        '<button type="button" class="chip-fast" onclick="appendQuickText(\'newEvoEstado\', \'Queixa de dor moderada aos movimentos (EVA 5-6/10).\')">🟠 Dor moderada (EVA 5-6)</button>' +
-        '<button type="button" class="chip-fast" onclick="appendQuickText(\'newEvoEstado\', \'Boa disposição física, motivado(a) e colaborativo(a).\')">💪 Boa disposição</button>' +
-        '<button type="button" class="chip-fast" onclick="appendQuickText(\'newEvoEstado\', \'Relata melhora progressiva na mobilidade e marcha diária.\')">🚶 Melhora na marcha</button>' +
-      '</div>' +
+      '<div id="newEvoEstadoChips" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;"></div>' +
       '<textarea id="newEvoEstado" placeholder="Queixas do paciente, nível de dor (EVA), disposição, sintomas relatados..."></textarea>' +
 
-      '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;margin-bottom:4px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;margin-bottom:4px;gap:6px;flex-wrap:wrap;">' +
         '<label style="margin:0;font-size:12px;font-weight:600;color:var(--ink);">Condutas fisioterapêuticas realizadas</label>' +
-        '<button type="button" class="btn ghost small" style="width:auto;padding:3px 8px;font-size:11px;" onclick="copyPreviousConductToNewEvo()">📋 Copiar conduta anterior</button>' +
+        '<div style="display:flex;gap:6px;align-items:center;">' +
+          '<button type="button" class="btn ghost small" style="width:auto;padding:3px 8px;font-size:11px;" onclick="openQuickShortcutsManager(\'condutas\', \'newEvoCondutas\', \'newEvoCondutasChips\')">⚙️ Atalhos</button>' +
+          '<button type="button" class="btn ghost small" style="width:auto;padding:3px 8px;font-size:11px;" onclick="copyPreviousConductToNewEvo()">📋 Copiar conduta anterior</button>' +
+        '</div>' +
       '</div>' +
-      '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;">' +
-        '<button type="button" class="chip-fast" onclick="appendQuickText(\'newEvoCondutas\', \'Cinesioterapia motora ativa/assistida.\')">+ Cinesioterapia</button>' +
-        '<button type="button" class="chip-fast" onclick="appendQuickText(\'newEvoCondutas\', \'Alongamentos globais de cadeia anterior e posterior.\')">+ Alongamentos</button>' +
-        '<button type="button" class="chip-fast" onclick="appendQuickText(\'newEvoCondutas\', \'Treino de marcha com transferência de peso e equilíbrio.\')">+ Treino de Marcha</button>' +
-        '<button type="button" class="chip-fast" onclick="appendQuickText(\'newEvoCondutas\', \'Fortalecimento muscular de membros inferiores (MMII).\')">+ Fortalecimento MMII</button>' +
-        '<button type="button" class="chip-fast" onclick="appendQuickText(\'newEvoCondutas\', \'Eletroterapia analgésica (TENS convencional, 100Hz, 30 min).\')">+ Eletroterapia TENS</button>' +
-        '<button type="button" class="chip-fast" onclick="appendQuickText(\'newEvoCondutas\', \'Mobilização articular passiva e descompressão.\')">+ Mobilização articular</button>' +
-        '<button type="button" class="chip-fast" onclick="appendQuickText(\'newEvoCondutas\', \'Exercícios respiratórios diafragmáticos e padrão ventilatório.\')">+ Respiração</button>' +
-        '<button type="button" class="chip-fast" onclick="appendQuickText(\'newEvoCondutas\', \'Crioterapia local por 20 minutos pós-exercícios.\')">+ Crioterapia</button>' +
-      '</div>' +
+      '<div id="newEvoCondutasChips" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;"></div>' +
       '<textarea id="newEvoCondutas" placeholder="Cinesioterapia, exercícios executados, mobilizações articulares, treino de marcha, eletroterapia..."></textarea>' +
 
       '<label style="margin-top:8px;display:block;font-size:12px;font-weight:600;color:var(--ink);">Observações</label>' +
@@ -6226,6 +6591,8 @@ function openNewEvolution(preSelectPatientId, preSelectDate, preSelectHora){
     '</div>' +
   '</div>';
   openModal(html);
+  renderQuickShortcutChips('estado', 'newEvoEstado', 'newEvoEstadoChips');
+  renderQuickShortcutChips('condutas', 'newEvoCondutas', 'newEvoCondutasChips');
   updateNewEvoScheduleUI();
 }
 
@@ -6448,10 +6815,18 @@ function openEditEvolution(id){
         '</div>' +
       '</div>' +
 
-      '<label style="margin-top:8px;display:block;">Estado clínico geral</label>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;margin-bottom:4px;">' +
+        '<label style="margin:0;font-size:12px;font-weight:600;color:var(--ink);">Estado clínico geral</label>' +
+        '<button type="button" class="btn ghost small" style="width:auto;padding:3px 8px;font-size:11px;" onclick="openQuickShortcutsManager(\'estado\', \'editEvoEstado\', \'editEvoEstadoChips\')">⚙️ Editar atalhos</button>' +
+      '</div>' +
+      '<div id="editEvoEstadoChips" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;"></div>' +
       '<textarea id="editEvoEstado">'+escapeHtml(ev.estadoClinico || '')+'</textarea>' +
 
-      '<label style="margin-top:8px;display:block;">Condutas fisioterapêuticas</label>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;margin-bottom:4px;">' +
+        '<label style="margin:0;font-size:12px;font-weight:600;color:var(--ink);">Condutas fisioterapêuticas</label>' +
+        '<button type="button" class="btn ghost small" style="width:auto;padding:3px 8px;font-size:11px;" onclick="openQuickShortcutsManager(\'condutas\', \'editEvoCondutas\', \'editEvoCondutasChips\')">⚙️ Atalhos</button>' +
+      '</div>' +
+      '<div id="editEvoCondutasChips" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;"></div>' +
       '<textarea id="editEvoCondutas">'+escapeHtml(ev.condutas || '')+'</textarea>' +
 
       '<label style="margin-top:8px;display:block;">Observações</label>' +
@@ -6465,6 +6840,8 @@ function openEditEvolution(id){
     '</div>' +
   '</div>';
   openModal(html);
+  renderQuickShortcutChips('estado', 'editEvoEstado', 'editEvoEstadoChips');
+  renderQuickShortcutChips('condutas', 'editEvoCondutas', 'editEvoCondutasChips');
 }
 
 async function submitEditEvolution(id){

@@ -2143,3 +2143,73 @@ describe('PIN fixo de 6 dígitos e "Esqueci minha senha" (v65)', () => {
     assert.ok(html.includes('function submitConfirmPinReset('), 'ação de validação e troca de PIN presente');
   });
 });
+
+describe('Editable Quick Shortcuts for Evolutions', () => {
+  test('atendimentos.html includes quick shortcut manager and dynamic containers in new/edit evolution', () => {
+    const vmCheck = require('node:vm');
+    const scripts = [...html.matchAll(/<script(?:\s+[^>]*)?>([\s\S]*?)<\/script>/gi)];
+    for (const m of scripts) { const c = m[1].trim(); if (c) new vmCheck.Script(c); }
+    assert.ok(html.includes('id="newEvoEstadoChips"'));
+    assert.ok(html.includes('id="newEvoCondutasChips"'));
+    assert.ok(html.includes('id="editEvoEstadoChips"'));
+    assert.ok(html.includes('id="editEvoCondutasChips"'));
+    assert.ok(html.includes('function openQuickShortcutsManager('));
+    assert.ok(html.includes('function hydrateQuickShortcutsFromConfig('));
+  });
+
+  test('getQuickShortcuts, saveQuickShortcuts, hydrate and applyQuickShortcutByIndex persist across evolutions', () => {
+    let fakeStore = {};
+    let postedConfigs = [];
+    const mockLS = {
+      getItem: (k) => Object.prototype.hasOwnProperty.call(fakeStore, k) ? fakeStore[k] : null,
+      setItem: (k, v) => { fakeStore[k] = String(v); }
+    };
+    const DEFAULT_QUICK_ESTADO = [{ id: 'e1', label: 'Estável', text: 'Estável.' }];
+    const DEFAULT_QUICK_CONDUTAS = [{ id: 'c1', label: 'Padrão', text: 'Conduta padrão.' }];
+    const getKey = extractFnWithScope('getQuickShortcutsStorageKey', {});
+    const getSheetKey = extractFnWithScope('getQuickShortcutsSheetKey', {});
+    const getDefaults = extractFnWithScope('getQuickShortcutsDefaults', { DEFAULT_QUICK_ESTADO, DEFAULT_QUICK_CONDUTAS });
+    const sanitize = extractFnWithScope('sanitizeQuickShortcutsList', {});
+    const getQuick = extractFnWithScope('getQuickShortcuts', {
+      localStorage: mockLS,
+      getQuickShortcutsStorageKey: getKey,
+      getQuickShortcutsDefaults: getDefaults,
+      sanitizeQuickShortcutsList: sanitize
+    });
+    const saveQuick = extractFnWithScope('saveQuickShortcuts', {
+      localStorage: mockLS,
+      getQuickShortcutsStorageKey: getKey,
+      getQuickShortcutsSheetKey: getSheetKey,
+      sanitizeQuickShortcutsList: sanitize,
+      scriptUrl: () => 'https://script.google.com/macros/s/demo/exec',
+      getActiveUsuarioId: () => 'usr_test_1',
+      postAction: (p) => { postedConfigs.push(p); return Promise.resolve({ success: true }); }
+    });
+    const hydrate = extractFnWithScope('hydrateQuickShortcutsFromConfig', {
+      getQuickShortcutsSheetKey: getSheetKey,
+      saveQuickShortcuts: saveQuick
+    });
+
+    assert.equal(getKey('estado'), 'ff_quick_estado_v1');
+    assert.equal(getQuick('condutas').length, 1);
+
+    // Adiciona botão com aspas simples e salva localmente + na planilha
+    const customList = [
+      { id: 'c1', label: 'Padrão', text: 'Conduta padrão.' },
+      { id: 'c_new', label: '+ Teste', text: "Aplicado protocolo 'especial' com boa tolerância." }
+    ];
+    saveQuick('condutas', customList);
+    assert.equal(getQuick('condutas').length, 2);
+    assert.equal(postedConfigs.length, 1);
+    assert.equal(postedConfigs[0].action, 'save_config');
+
+    // Remover todos (lista vazia []) não volta para o padrão sem pedir restauração
+    saveQuick('estado', []);
+    assert.equal(getQuick('estado').length, 0);
+
+    // Hidratar vindo da planilha (outro aparelho)
+    fakeStore = {};
+    hydrate({ AtalhosCondutas: JSON.stringify([{ id: 'x1', label: 'Remoto', text: 'Texto remoto.' }]) });
+    assert.equal(getQuick('condutas')[0].label, 'Remoto');
+  });
+});
