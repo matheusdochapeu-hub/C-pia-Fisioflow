@@ -15644,6 +15644,24 @@ function promptInstall(){
   openInstallInstructionsModal();
 }
 
+var METRIC_PING_DATE_KEY = 'ff_metric_ping_date_v1';
+
+function sendDailyAnonymousAccessMetric(){
+  try{
+    var url = (typeof scriptUrl === 'function') ? scriptUrl() : '';
+    if(!url || url === 'demo' || String(url).indexOf('http') !== 0) return;
+    var todayStr = (typeof isoDate === 'function') ? isoDate(new Date()) : new Date().toISOString().slice(0, 10);
+    if(localStorage.getItem(METRIC_PING_DATE_KEY) === todayStr) return;
+    localStorage.setItem(METRIC_PING_DATE_KEY, todayStr);
+    var isReg = !!(config && config.usuarioId && String(config.usuarioId).trim());
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'track_access', isRegistered: isReg })
+    }).catch(function(){});
+  }catch(e){}
+}
+
 async function init(){
   updateInstallBannerVisibility();
   try{
@@ -15682,6 +15700,7 @@ async function init(){
   }catch(e){}
 
   var savedTab = getDefaultTab();
+  sendDailyAnonymousAccessMetric();
 
   // Sanitização de cache: purga itens de férias ou exercícios salvos indevidamente como pacientes
   try{
@@ -15854,6 +15873,11 @@ function openLgpdModal(){
         '<div>' +
           '<h4 style="margin:0 0 4px;font-size:13px;color:var(--primary-deep);">5. Comunicação Criptografada</h4>' +
           '<p style="margin:0;">Toda a comunicação entre este aplicativo e o Google Apps Script ocorre via HTTPS criptografado com certificados SSL/TLS padrão da infraestrutura do Google.</p>' +
+        '</div>' +
+
+        '<div>' +
+          '<h4 style="margin:0 0 4px;font-size:13px;color:var(--primary-deep);">6. Métricas Anônimas de Uso (Art. 12 da LGPD)</h4>' +
+          '<p style="margin:0;">Para acompanhar a estabilidade e o alcance do aplicativo, registramos apenas contadores estatísticos agregados e anonimizados (como total de acessos diários e contas ativas), sem coletar IPs, dados clínicos ou informações que identifiquem você ou seus pacientes.</p>' +
         '</div>' +
       '</div>' +
 

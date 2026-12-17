@@ -2282,3 +2282,151 @@ describe('Aniversários de Pacientes (2027+) no Calendário, Aba Agenda e Google
     assert.ok(html.includes('function restoreBirthdayNotification('));
   });
 });
+
+describe('Aba _Metricas privada e anonimizada na planilha matriz (LGPD Art. 12)', () => {
+  const vm = require('vm');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'atendimentos.html'), 'utf8');
+  const codeGs = fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8');
+
+  test('Code.gs cria e atualiza _Metricas via track_access sem gravar PII nem expor contadores ao cliente', () => {
+    const sheets = new Map();
+    function makeSheet(name) {
+      const rows = [];
+      return {
+        _rows: rows,
+        getName: () => name,
+        getLastRow: () => rows.length,
+        getMaxColumns: () => (rows[0] ? rows[0].length : 0),
+        insertColumnsAfter: (after, cnt) => {
+          for (const r of rows) while (r.length < after + cnt) r.push('');
+        },
+        setFrozenRows: () => {},
+        appendRow: (arr) => { rows.push(arr.slice()); },
+        deleteRow: (rowIndex1Based) => { rows.splice(rowIndex1Based - 1, 1); },
+        getDataRange: () => ({ getValues: () => rows.map((r) => r.slice()) }),
+        getRange: (r, c, nr, nc) => ({
+          setFontWeight: () => {},
+          setValue: (v) => {
+            while (rows.length < r) rows.push([]);
+            while (rows[r - 1].length < c) rows[r - 1].push('');
+            rows[r - 1][c - 1] = v;
+          },
+          setValues: (vals) => {
+            for (let i = 0; i < vals.length; i++) {
+              const ri = r - 1 + i;
+              while (rows.length <= ri) rows.push([]);
+              for (let j = 0; j < vals[i].length; j++) {
+                const ci = c - 1 + j;
+                while (rows[ri].length <= ci) rows[ri].push('');
+                rows[ri][ci] = vals[i][j];
+              }
+            }
+          },
+          getValues: () => {
+            const out = [];
+            for (let i = 0; i < (nr || 1); i++) {
+              const row = rows[r - 1 + i] || [];
+              const sl = [];
+              for (let j = 0; j < (nc || 1); j++) sl.push(row[c - 1 + j]);
+              out.push(sl);
+            }
+            return out;
+          }
+        })
+      };
+    }
+
+    const uSheet = makeSheet('_Usuarios');
+    const nowIso = new Date().toISOString();
+    const oldDate = new Date(Date.now() - 40 * 86400000).toISOString();
+    uSheet.appendRow(['UsuarioId', 'Email', 'Nome', 'Documento', 'SpreadsheetId', 'SpreadsheetUrl', 'CriadoEm', 'UltimoAcesso', 'PinHash']);
+    uSheet.appendRow(['usr_1', 'alice@example.com', 'Alice Silva', '123', 'ss_1', 'https://x/1', nowIso, nowIso, 'h1']);
+    uSheet.appendRow(['usr_2', 'bruno@example.com', 'Bruno Costa', '456', 'ss_2', 'https://x/2', oldDate, oldDate, 'h2']);
+    sheets.set('_Usuarios', uSheet);
+
+    const masterSs = {
+      getSheetByName: (n) => sheets.get(n) || null,
+      insertSheet: (n) => { const s = makeSheet(n); sheets.set(n, s); return s; },
+      getSpreadsheetTimeZone: () => 'America/Sao_Paulo'
+    };
+
+    const sandbox = {
+      console: { warn: () => {}, log: () => {}, error: () => {} },
+      Logger: { log: () => {} },
+      Utilities: {
+        getUuid: () => '12345678-1234-1234-1234-1234567890ab',
+        formatDate: (d) => d.toISOString().slice(0, 10)
+      },
+      PropertiesService: { getScriptProperties: () => ({ getProperty: () => null }) },
+      CacheService: { getScriptCache: () => ({ get: () => null, put: () => {}, remove: () => {} }) },
+      SpreadsheetApp: { getActiveSpreadsheet: () => masterSs, flush: () => {} },
+      LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
+      ContentService: {
+        MimeType: { JSON: 'JSON' },
+        createTextOutput: (txt) => ({ getContent: () => txt, setMimeType() { return this; } })
+      },
+      Date, Math, JSON, String, Number, Boolean, Array, Object, RegExp, Error
+    };
+
+    vm.createContext(sandbox);
+    vm.runInContext(codeGs, sandbox);
+
+    const resTrack1 = JSON.parse(sandbox.doPost({
+      postData: { contents: JSON.stringify({ action: 'track_access', isRegistered: false }) }
+    }).getContent());
+    assert.equal(resTrack1.success, true);
+    assert.equal(resTrack1.totalCadastrados, undefined);
+
+    const resTrack2 = JSON.parse(sandbox.doPost({
+      postData: { contents: JSON.stringify({ action: 'track_access', isRegistered: true }) }
+    }).getContent());
+    assert.equal(resTrack2.success, true);
+
+    const mSheet = sheets.get('_Metricas');
+    assert.ok(mSheet, 'Aba _Metricas deve ser criada na planilha matriz');
+    const serialized = JSON.stringify(mSheet._rows);
+    assert.ok(!serialized.includes('alice@example.com'));
+    assert.ok(!serialized.includes('Alice Silva'));
+    assert.ok(!serialized.includes('usr_1'));
+
+    assert.equal(mSheet._rows[1][1], 2); // Total de Usuários Cadastrados
+    assert.equal(mSheet._rows[2][1], 1); // Ativos Hoje (24h)
+    assert.equal(mSheet._rows[5][1], 2); // Acessos ao App Hoje
+    assert.equal(mSheet._rows[6][1], 2); // Total Acumulado
+    assert.equal(mSheet._rows[11][1], 2); // Histórico diário AcessosApp
+    assert.equal(mSheet._rows[11][2], 1); // Histórico diário AcessosCadastrados
+  });
+
+  test('atendimentos.html envia ping anônimo diário apenas 1x por dia e explica métricas na LGPD', () => {
+    assert.ok(html.includes('function sendDailyAnonymousAccessMetric('));
+    assert.ok(html.includes('Métricas Anônimas de Uso (Art. 12 da LGPD)'));
+
+    const startIdx = html.indexOf('var METRIC_PING_DATE_KEY =');
+    const endIdx = html.indexOf('async function init(){');
+    const snippet = html.slice(startIdx, endIdx);
+
+    const fetchCalls = [];
+    const ls = new Map();
+    const uiSandbox = {
+      config: { usuarioId: '' },
+      scriptUrl: () => 'https://script.google.com/macros/s/abc/exec',
+      isoDate: () => '2027-02-10',
+      localStorage: {
+        getItem: (k) => (ls.has(k) ? ls.get(k) : null),
+        setItem: (k, v) => { ls.set(k, String(v)); }
+      },
+      fetch: (url, opts) => {
+        fetchCalls.push({ url, body: JSON.parse(opts.body) });
+        return Promise.resolve({ ok: true });
+      },
+      Date, String, Object, JSON, Promise
+    };
+    vm.createContext(uiSandbox);
+    vm.runInContext(snippet, uiSandbox);
+
+    uiSandbox.sendDailyAnonymousAccessMetric();
+    uiSandbox.sendDailyAnonymousAccessMetric(); // 2ª vez no mesmo dia não reenvia
+    assert.equal(fetchCalls.length, 1);
+    assert.deepEqual(fetchCalls[0].body, { action: 'track_access', isRegistered: false });
+  });
+});

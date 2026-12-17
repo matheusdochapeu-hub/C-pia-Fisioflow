@@ -48,6 +48,232 @@ var _activeResolvedUserId_ = '';
 var _activeResolvedHasPin_ = false;
 var SHEET_USUARIOS = '_Usuarios';
 var USUARIOS_HEADERS = ['UsuarioId', 'Email', 'Nome', 'Documento', 'SpreadsheetId', 'SpreadsheetUrl', 'CriadoEm', 'UltimoAcesso', 'PinHash'];
+var SHEET_METRICAS = '_Metricas';
+var METRICAS_DAILY_HEADERS = ['Data', 'AcessosApp', 'AcessosCadastrados', 'NovosCadastros', 'ExclusoesLGPD'];
+var _lastCreatedNewTenant_ = false;
+var _lastMetricsRefreshMs_ = 0;
+
+function getMasterTimeZone_(ss) {
+  try {
+    if (ss && typeof ss.getSpreadsheetTimeZone === 'function') {
+      return ss.getSpreadsheetTimeZone() || 'America/Sao_Paulo';
+    }
+  } catch (e) {}
+  return 'America/Sao_Paulo';
+}
+
+function formatYmdInTz_(dateObj, tz) {
+  if (!dateObj || isNaN(dateObj.getTime())) return '';
+  try {
+    if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.formatDate === 'function') {
+      return Utilities.formatDate(dateObj, tz || 'America/Sao_Paulo', 'yyyy-MM-dd');
+    }
+  } catch (e) {}
+  return dateObj.toISOString().slice(0, 10);
+}
+
+function normalizeMetricYmd_(val, tz) {
+  if (!val) return '';
+  if (Object.prototype.toString.call(val) === '[object Date]') {
+    return formatYmdInTz_(val, tz);
+  }
+  var s = String(val || '').trim();
+  var m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : '';
+}
+
+function parseAccessTimestampMs_(val) {
+  if (!val) return 0;
+  if (Object.prototype.toString.call(val) === '[object Date]') {
+    var t = val.getTime();
+    return isNaN(t) ? 0 : t;
+  }
+  var s = String(val || '').trim();
+  if (!s) return 0;
+  var parsed = Date.parse(s);
+  return isNaN(parsed) ? 0 : parsed;
+}
+
+/**
+ * Atualiza a aba privada _Metricas na planilha matriz com contadores agregados e anonimizados (LGPD Art. 12).
+ * Nenhum dado pessoal (nome, e-mail, documento, IP ou UID) é gravado em _Metricas.
+ */
+function updateMasterMetrics_(masterSs, delta) {
+  if (!masterSs) return null;
+  var tz = getMasterTimeZone_(masterSs);
+  var now = new Date();
+  var nowMs = now.getTime();
+  var todayStr = formatYmdInTz_(now, tz);
+  var nowIso = now.toISOString();
+
+  var totalCadastrados = 0;
+  var ativosHoje = 0;
+  var ativos7d = 0;
+  var ativos30d = 0;
+
+  var uSheet = masterSs.getSheetByName(SHEET_USUARIOS);
+  if (uSheet && uSheet.getLastRow() > 1) {
+    var uRows = uSheet.getDataRange().getValues();
+    for (var i = 1; i < uRows.length; i++) {
+      var uidCell = String(uRows[i][0] || '').trim();
+      var emailCell = String(uRows[i][1] || '').trim();
+      if (!uidCell && !emailCell) continue;
+      totalCadastrados++;
+      var lastMs = parseAccessTimestampMs_(uRows[i][7]);
+      if (lastMs > 0) {
+        var diffMs = nowMs - lastMs;
+        if (diffMs <= 86400000 || normalizeMetricYmd_(uRows[i][7], tz) === todayStr) {
+          ativosHoje++;
+        }
+        if (diffMs <= 7 * 86400000) {
+          ativos7d++;
+        }
+        if (diffMs <= 30 * 86400000) {
+          ativos30d++;
+        }
+      }
+    }
+  }
+
+  var mSheet = masterSs.getSheetByName(SHEET_METRICAS);
+  var isNewMetricsSheet = false;
+  if (!mSheet) {
+    mSheet = masterSs.insertSheet(SHEET_METRICAS);
+    isNewMetricsSheet = true;
+  }
+
+  var existingVals = mSheet.getLastRow() > 0 ? mSheet.getDataRange().getValues() : [];
+  var prevTotalAcessos = (existingVals[6] && Number(existingVals[6][1])) || 0;
+  var prevTotalNovos = (existingVals[7] && Number(existingVals[7][1])) || 0;
+  var prevTotalExclusoes = (existingVals[8] && Number(existingVals[8][1])) || 0;
+
+  var dAcessosApp = (delta && Number(delta.acessosApp)) || 0;
+  var dAcessosCad = (delta && Number(delta.acessosCadastrados)) || 0;
+  var dNovos = (delta && Number(delta.novosCadastros)) || 0;
+  var dExclusoes = (delta && Number(delta.exclusoesLgpd)) || 0;
+
+  if (isNewMetricsSheet && prevTotalNovos === 0 && totalCadastrados > 0) {
+    prevTotalNovos = totalCadastrados;
+  }
+
+  var nextTotalAcessos = prevTotalAcessos + dAcessosApp;
+  var nextTotalNovos = prevTotalNovos + dNovos;
+  var nextTotalExclusoes = prevTotalExclusoes + dExclusoes;
+
+  // Localiza ou prepara a linha diária agregada (linhas 12+ em 1-based / índice >= 11 em 0-based)
+  var todayRowIdx1Based = -1;
+  var todayRowVals = [todayStr, 0, 0, 0, 0];
+  for (var r = 11; r < existingVals.length; r++) {
+    if (normalizeMetricYmd_(existingVals[r][0], tz) === todayStr) {
+      todayRowIdx1Based = r + 1;
+      todayRowVals = [
+        todayStr,
+        Number(existingVals[r][1]) || 0,
+        Number(existingVals[r][2]) || 0,
+        Number(existingVals[r][3]) || 0,
+        Number(existingVals[r][4]) || 0
+      ];
+      break;
+    }
+  }
+
+  todayRowVals[1] += dAcessosApp;
+  todayRowVals[2] += dAcessosCad;
+  todayRowVals[3] += dNovos;
+  todayRowVals[4] += dExclusoes;
+
+  var summaryBlock = [
+    ['📊 PAINEL DE MÉTRICAS (ANONIMIZADO / LGPD)', 'Valor', 'Descrição / Critério', 'AtualizadoEm', ''],
+    ['Total de Usuários Cadastrados', totalCadastrados, 'Contas ativas registradas em _Usuarios', nowIso, ''],
+    ['Usuários Ativos Hoje (24h)', ativosHoje, 'Contas cadastradas com acesso nas últimas 24 horas', nowIso, ''],
+    ['Usuários Ativos (Últimos 7 dias)', ativos7d, 'Contas cadastradas ativas nos últimos 7 dias (WAU)', nowIso, ''],
+    ['Usuários Ativos (Últimos 30 dias)', ativos30d, 'Contas cadastradas ativas nos últimos 30 dias (MAU)', nowIso, ''],
+    ['Acessos ao App Hoje (Anônimo)', todayRowVals[1], 'Aberturas únicas diárias no dia atual (sem PII)', nowIso, ''],
+    ['Total de Acessos Acumulados (App)', nextTotalAcessos, 'Total histórico de acessos diários registrados', nowIso, ''],
+    ['Novos Cadastros (Acumulado)', nextTotalNovos, 'Total de novas contas criadas via app', nowIso, ''],
+    ['Contas Excluídas (LGPD)', nextTotalExclusoes, 'Exclusões definitivas solicitadas pelo usuário', nowIso, ''],
+    ['', '', '', '', ''],
+    METRICAS_DAILY_HEADERS.slice()
+  ];
+
+  mSheet.getRange(1, 1, summaryBlock.length, 5).setValues(summaryBlock);
+  if (isNewMetricsSheet || existingVals.length < 11) {
+    try {
+      mSheet.setFrozenRows(11);
+      mSheet.getRange(1, 1, 1, 5).setFontWeight('bold');
+      mSheet.getRange(11, 1, 1, 5).setFontWeight('bold');
+    } catch (eFmtMet) {}
+  }
+
+  if (todayRowIdx1Based > 0) {
+    mSheet.getRange(todayRowIdx1Based, 1, 1, 5).setValues([todayRowVals]);
+  } else {
+    var appendTargetRow = Math.max(12, existingVals.length + 1);
+    mSheet.getRange(appendTargetRow, 1, 1, 5).setValues([todayRowVals]);
+  }
+
+  try { SpreadsheetApp.flush(); } catch (eFlushMet) {}
+  _lastMetricsRefreshMs_ = nowMs;
+  return {
+    totalCadastrados: totalCadastrados,
+    ativosHoje: ativosHoje,
+    ativos7d: ativos7d,
+    ativos30d: ativos30d,
+    acessosHoje: todayRowVals[1],
+    totalAcessos: nextTotalAcessos
+  };
+}
+
+function maybeRefreshMasterMetricsThrottled_(masterSs) {
+  try {
+    if (!masterSs) masterSs = SpreadsheetApp.getActiveSpreadsheet();
+    if (!masterSs) return;
+    var mSheet = masterSs.getSheetByName(SHEET_METRICAS);
+    if (!mSheet) {
+      updateMasterMetrics_(masterSs, null);
+      return;
+    }
+    var shouldRefresh = (Date.now() - _lastMetricsRefreshMs_) >= 300000;
+    try {
+      if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+        var c = CacheService.getScriptCache();
+        if (c) {
+          var cached = c.get('metrics_refreshed_v1');
+          shouldRefresh = !cached;
+          if (shouldRefresh) c.put('metrics_refreshed_v1', '1', 300);
+        }
+      }
+    } catch (eCache) {}
+    if (shouldRefresh) {
+      updateMasterMetrics_(masterSs, null);
+    }
+  } catch (eMet) {}
+}
+
+function atualizarMetricasMatriz() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var stats = updateMasterMetrics_(ss, null);
+  try {
+    SpreadsheetApp.getUi().alert(
+      '📊 Aba "_Metricas" atualizada com sucesso!\n\n' +
+      '• Cadastrados: ' + stats.totalCadastrados + '\n' +
+      '• Ativos hoje (24h): ' + stats.ativosHoje + '\n' +
+      '• Ativos 7 dias: ' + stats.ativos7d + '\n' +
+      '• Ativos 30 dias: ' + stats.ativos30d + '\n' +
+      '• Acessos hoje (anônimos): ' + stats.acessosHoje
+    );
+  } catch (eUi) {}
+  return stats;
+}
+
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi()
+      .createMenu('📊 Métricas & Admin')
+      .addItem('🔄 Atualizar Aba _Metricas Agora', 'atualizarMetricasMatriz')
+      .addToUi();
+  } catch (e) {}
+}
 
 function sanitizeSpreadsheetCell_(val) {
   if (typeof val !== 'string') return val;
@@ -474,6 +700,7 @@ function organizarELimparPlanilhasFisioFlow() {
 function resolveSpreadsheet_(usuarioId, meta, options) {
   _activeResolvedUserId_ = '';
   _activeResolvedHasPin_ = false;
+  _lastCreatedNewTenant_ = false;
   var allowCreate = !!(options && options.allowCreate);
   var allowEmailLookup = !!(options && options.allowEmailLookup);
   var masterSs = null;
@@ -639,6 +866,7 @@ function resolveSpreadsheet_(usuarioId, meta, options) {
 
   _activeResolvedUserId_ = actualId;
   _activeResolvedHasPin_ = !!newPinHash;
+  _lastCreatedNewTenant_ = true;
   var title = 'FisioFlow — ' + (nome || email || actualId);
   var newSs = SpreadsheetApp.create(title);
   var newSheetId = newSs.getId();
@@ -1644,6 +1872,7 @@ function doGet(e) {
       })).setMimeType(ContentService.MimeType.JSON);
     }
     _currentSS_ = targetSs;
+    maybeRefreshMasterMetricsThrottled_(SpreadsheetApp.getActiveSpreadsheet());
 
     cleanupUnusedSheets_();
 
@@ -1774,6 +2003,21 @@ function doPost(e) {
       result.error = 'O servidor da planilha está ocupado. Tente novamente em instantes.';
       return ContentService.createTextOutput(JSON.stringify(result))
         .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    /* ---------- Contador Anônimo Diário de Acessos na Matriz (_Metricas - LGPD Art. 12) ---------- */
+    if (body.action === 'track_access') {
+      try {
+        updateMasterMetrics_(SpreadsheetApp.getActiveSpreadsheet(), {
+          acessosApp: 1,
+          acessosCadastrados: body.isRegistered ? 1 : 0
+        });
+      } catch (eTrack) {}
+      return ContentService.createTextOutput(JSON.stringify({
+        success: true,
+        action: 'track_access',
+        handled: true
+      })).setMimeType(ContentService.MimeType.JSON);
     }
 
     /* ---------- Recuperação de PIN / Esqueci Minha Senha (Envio de Código por E-mail) ---------- */
@@ -2075,6 +2319,7 @@ function doPost(e) {
       }
       uSheetDel.deleteRow(delRowIdx);
       try { SpreadsheetApp.flush(); } catch (eDelFlush) {}
+      try { updateMasterMetrics_(masterForDel, { exclusoesLgpd: 1 }); } catch (eMetDel) {}
       result.deleted = true;
       result.spreadsheetTrashed = trashedOk;
       result.message = 'Conta desvinculada com sucesso conforme LGPD.';
@@ -2102,6 +2347,9 @@ function doPost(e) {
       if (body.carKmPerLiter || !existingCfg.ConsumoKmL) mergedCfg.ConsumoKmL = String(body.carKmPerLiter || existingCfg.ConsumoKmL || '12');
       if (body.gasPrice || !existingCfg.PrecoGasolina) mergedCfg.PrecoGasolina = String(body.gasPrice || existingCfg.PrecoGasolina || '5.80');
       saveConfigInSheet_(mergedCfg);
+      try {
+        updateMasterMetrics_(SpreadsheetApp.getActiveSpreadsheet(), _lastCreatedNewTenant_ ? { novosCadastros: 1 } : null);
+      } catch (eMetReg) {}
       result.config = getConfigObject_();
       return ContentService.createTextOutput(JSON.stringify(result))
         .setMimeType(ContentService.MimeType.JSON);
