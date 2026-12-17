@@ -2104,3 +2104,42 @@ describe('Ícones PWA e Logo Fisioflow sem cantos pretos (v63)', () => {
     assert.ok(html.includes('function openInstallInstructionsModal()'), 'modal amigável de instruções Android/iOS presente');
   });
 });
+
+describe('Profession Gateway (Fisioterapia -> FisioFlow / Terapia Ocupacional -> TOFlow)', () => {
+  test('resolveProfessionTargetUrl routes TO to GitHub Pages TOFlow or local sibling TOFlow', () => {
+    const resolveProfessionTargetUrl = extractFnWithScope('resolveProfessionTargetUrl', {
+      TOFLOW_APP_URL: 'https://matheusdochapeu-hub.github.io/TOFlow/'
+    });
+    assert.equal(resolveProfessionTargetUrl('fisio', { hostname: 'fisioflow-app.netlify.app', pathname: '/' }), null);
+    assert.equal(resolveProfessionTargetUrl('to', { hostname: 'fisioflow-app.netlify.app', pathname: '/atendimentos.html' }), 'https://matheusdochapeu-hub.github.io/TOFlow/');
+    assert.equal(resolveProfessionTargetUrl('to', { hostname: 'localhost', origin: 'http://localhost:8000', pathname: '/fisioflow/atendimentos.html' }), 'http://localhost:8000/TOFlow/atendimentos.html');
+  });
+
+  test('shouldShowProfessionGateway shows only on clean first access without saved config or fisio choice', () => {
+    const shouldShowProfessionGateway = extractFnWithScope('shouldShowProfessionGateway', {});
+    assert.equal(shouldShowProfessionGateway(null, '', ''), true);
+    assert.equal(shouldShowProfessionGateway({ providerName: 'Dra. Ana' }, '', ''), false);
+    assert.equal(shouldShowProfessionGateway(null, 'fisio', ''), false);
+    assert.equal(shouldShowProfessionGateway(null, '', '?dev=fisioflow2026'), false);
+    assert.equal(shouldShowProfessionGateway(null, '', '?prof=fisio'), false);
+  });
+
+  test('atendimentos.html renders gateway buttons for FisioFlow and TOFlow', () => {
+    assert.ok(html.includes('id="professionGatewayScreen"'));
+    assert.ok(html.includes('id="btnChooseFisio"'));
+    assert.ok(html.includes('id="btnChooseTO"'));
+    assert.ok(html.includes('https://matheusdochapeu-hub.github.io/TOFlow/'));
+  });
+});
+
+describe('PIN fixo de 6 dígitos e "Esqueci minha senha" (v65)', () => {
+  test('tela de acesso fixa o PIN em 6 dígitos e oferece botão Esqueci minha senha', () => {
+    assert.ok(html.includes('id="setupPinInput"') && html.includes('maxlength="6"'), 'campo PIN limitado a 6 dígitos');
+    assert.ok(html.includes('Ex: 123456'), 'placeholder exemplifica 6 dígitos');
+    assert.ok(html.includes('id="btnForgotPinLink"'), 'link Esqueci minha senha presente na tela inicial');
+    assert.ok(html.includes('Esqueci minha senha'), 'texto Esqueci minha senha visível');
+    assert.ok(html.includes('function openForgotPinModal('), 'modal de recuperação de senha presente');
+    assert.ok(html.includes('function submitRequestPinReset('), 'ação de envio do código por e-mail presente');
+    assert.ok(html.includes('function submitConfirmPinReset('), 'ação de validação e troca de PIN presente');
+  });
+});

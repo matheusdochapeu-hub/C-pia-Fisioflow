@@ -15,6 +15,7 @@ function createMockAppsScriptEnv() {
   const driveFiles = new Map();
   const driveFolders = new Map();
   const scriptProps = new Map();
+  const sentEmails = [];
   let seq = 1;
 
   function makeSheet(name) {
@@ -216,8 +217,14 @@ function createMockAppsScriptEnv() {
         const buf = crypto.createHash('sha256').update(String(input), 'utf8').digest();
         return Array.from(buf, (b) => (b > 127 ? b - 256 : b));
       },
+      getUuid: () => crypto.randomUUID(),
       formatDate: (d) => d.toISOString().slice(0, 10),
       parseDate: (s) => new Date(s.replace(' ', 'T'))
+    },
+    MailApp: {
+      sendEmail: (opts) => {
+        sentEmails.push(opts);
+      }
     }
   };
 
@@ -230,6 +237,7 @@ function createMockAppsScriptEnv() {
     spreadsheets,
     driveFiles,
     driveFolders,
+    sentEmails,
     makeSpreadsheet,
     getCreateCount: () => createCount
   };
@@ -259,7 +267,7 @@ test('register_user repetido 10x com a mesma conta e PIN cria apenas 1 planilha 
         action: 'register_user',
         usuarioId: 'usr_device_1',
         email: 'Fisio.Externa@Gmail.com',
-        pin: '2468',
+        pin: '246810',
         nome: 'Dra. Ana Silva',
         documento: 'CREFITO-3/99999-F'
       })
@@ -277,7 +285,7 @@ test('register_user repetido 10x com a mesma conta e PIN cria apenas 1 planilha 
   const uSheet = masterSs.getSheetByName('_Usuarios');
   const storedPinHash = uSheet._rows[1][8];
   assert.ok(storedPinHash && storedPinHash.length === 64, 'PinHash deve ser SHA-256 hex de 64 chars');
-  assert.notEqual(storedPinHash, '2468', 'PIN nunca deve ser armazenado em texto puro');
+  assert.notEqual(storedPinHash, '246810', 'PIN nunca deve ser armazenado em texto puro');
 
   // Verifica que a planilha foi movida para a pasta "FisioFlow - Planilhas de Usuários"
   const createdFile = driveFiles.get(first.spreadsheetId);
@@ -295,7 +303,7 @@ test('register_user repetido 10x com a mesma conta e PIN cria apenas 1 planilha 
           action: 'register_user',
           usuarioId: 'usr_device_' + attempt,
           email: 'fisio.externa@gmail.com',
-          pin: '2468',
+          pin: '246810',
           nome: 'Dra. Ana Silva'
         })
       }
@@ -313,14 +321,14 @@ test('Anti-IDOR + PIN: bloqueia leitura via ?email=, bloqueia login sem PIN/PIN 
   const env = createMockAppsScriptEnv();
   const { sandbox } = env;
 
-  // Cria conta da vítima com PIN 1357 e cadastra 1 paciente
+  // Cria conta da vítima com PIN 135790 e cadastra 1 paciente
   const reg = JSON.parse(sandbox.doPost({
     postData: {
       contents: JSON.stringify({
         action: 'register_user',
         usuarioId: 'usr_vitima_secreto',
         email: 'vitima@gmail.com',
-        pin: '1357',
+        pin: '135790',
         nome: 'Dra. Vitima'
       })
     }
@@ -374,7 +382,7 @@ test('Anti-IDOR + PIN: bloqueia leitura via ?email=, bloqueia login sem PIN/PIN 
         action: 'register_user',
         usuarioId: 'usr_atacante',
         email: 'vitima@gmail.com',
-        pin: '9999',
+        pin: '999999',
         nome: 'Atacante'
       })
     }
@@ -398,8 +406,8 @@ test('Anti-IDOR + PIN: bloqueia leitura via ?email=, bloqueia login sem PIN/PIN 
       contents: JSON.stringify({
         action: 'update_pin',
         usuarioId: 'usr_vitima_secreto',
-        currentPin: '0000',
-        newPin: '4321'
+        currentPin: '000000',
+        newPin: '432109'
       })
     }
   }).getContent());
@@ -411,21 +419,21 @@ test('Anti-IDOR + PIN: bloqueia leitura via ?email=, bloqueia login sem PIN/PIN 
       contents: JSON.stringify({
         action: 'update_pin',
         usuarioId: 'usr_vitima_secreto',
-        currentPin: '1357',
-        newPin: '4321'
+        currentPin: '135790',
+        newPin: '432109'
       })
     }
   }).getContent());
   assert.equal(okUpd.success, true);
 
-  // Novo login em outro aparelho agora exige o novo PIN 4321
+  // Novo login em outro aparelho agora exige o novo PIN 432109
   const loginNewPin = JSON.parse(sandbox.doPost({
     postData: {
       contents: JSON.stringify({
         action: 'register_user',
         usuarioId: 'usr_novo_celular',
         email: 'vitima@gmail.com',
-        pin: '4321'
+        pin: '432109'
       })
     }
   }).getContent());
@@ -468,7 +476,7 @@ test('organizarELimparPlanilhasFisioFlow move válidas para a pasta oficial, des
         action: 'register_user',
         usuarioId: 'usr_valido',
         email: 'valido@gmail.com',
-        pin: '1234',
+        pin: '123456',
         nome: 'Dra. Valida'
       })
     }
@@ -520,7 +528,7 @@ test('Code.gs create_schedules_batch grava 12 sessões semanais com sucesso mesm
         action: 'register_user',
         usuarioId: 'usr_escala',
         email: 'escala@gmail.com',
-        pin: '1234',
+        pin: '123456',
         nome: 'Dra. Escala'
       })
     }
@@ -587,7 +595,7 @@ test('Onboarding simplificado: onlyExisting impede criar planilha acidental em e
         onlyExisting: true,
         usuarioId: 'usr_temp',
         email: 'email.errado@gmail.com',
-        pin: '1234'
+        pin: '123456'
       })
     }
   }).getContent());
@@ -634,7 +642,7 @@ test('Segurança e LGPD: empty usuarioId bloqueia masterSs, rate-limit de PIN fu
       contents: JSON.stringify({
         action: 'register_user',
         email: 'dra.segura@gmail.com',
-        pin: '4826',
+        pin: '482610',
         nome: 'Dra. Segura'
       })
     }
@@ -666,7 +674,7 @@ test('Segurança e LGPD: empty usuarioId bloqueia masterSs, rate-limit de PIN fu
           action: 'register_user',
           onlyExisting: true,
           email: 'dra.segura@gmail.com',
-          pin: '0000'
+          pin: '000000'
         })
       }
     }).getContent());
@@ -679,7 +687,7 @@ test('Segurança e LGPD: empty usuarioId bloqueia masterSs, rate-limit de PIN fu
         action: 'register_user',
         onlyExisting: true,
         email: 'dra.segura@gmail.com',
-        pin: '4826'
+        pin: '482610'
       })
     }
   }).getContent());
@@ -692,7 +700,7 @@ test('Segurança e LGPD: empty usuarioId bloqueia masterSs, rate-limit de PIN fu
       contents: JSON.stringify({
         action: 'delete_account',
         usuarioId: reg.usuarioId,
-        pin: '9999',
+        pin: '999999',
         trashSpreadsheet: true
       })
     }
@@ -704,7 +712,7 @@ test('Segurança e LGPD: empty usuarioId bloqueia masterSs, rate-limit de PIN fu
       contents: JSON.stringify({
         action: 'delete_account',
         usuarioId: reg.usuarioId,
-        pin: '4826',
+        pin: '482610',
         trashSpreadsheet: true
       })
     }
@@ -721,4 +729,190 @@ test('Segurança e LGPD: empty usuarioId bloqueia masterSs, rate-limit de PIN fu
   assert.ok(htmlSource.includes('function logoutAndWipeLocalDevice()'), 'Configurações devem oferecer limpeza local');
   assert.ok(htmlSource.includes('function openDeleteAccountModal()'), 'Configurações devem oferecer exclusão LGPD');
   assert.equal(htmlSource.includes("DEV_AUTHORIZED_PASSWORDS"), false, 'Senhas dev em texto puro não devem existir no HTML');
+});
+
+test('PIN fixo de 6 números e recuperação "Esqueci minha senha" via e-mail (v65)', () => {
+  const env = createMockAppsScriptEnv();
+  const { sandbox, sentEmails } = env;
+
+  // 1. Rejeita PINs que não tenham exatamente 6 dígitos numéricos no cadastro
+  for (const badPin of ['1234', '12345', '1234567', '12ab56', '']) {
+    const badReg = JSON.parse(sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: 'register_user',
+          email: 'fisio.pin6@gmail.com',
+          pin: badPin,
+          nome: 'Dra. Pin Seis'
+        })
+      }
+    }).getContent());
+    assert.equal(badReg.success, false, `PIN "${badPin}" deve ser rejeitado`);
+  }
+  assert.equal(env.getCreateCount(), 0, 'Nenhum PIN inválido pode criar planilha');
+
+  // 2. Aceita cadastro com PIN exato de 6 dígitos
+  const okReg = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'register_user',
+        email: 'fisio.pin6@gmail.com',
+        pin: '654321',
+        nome: 'Dra. Pin Seis'
+      })
+    }
+  }).getContent());
+  assert.equal(okReg.success, true);
+  assert.equal(okReg.hasPin, true);
+
+  // 3. update_pin também exige exatamente 6 dígitos para o novo PIN
+  const badNewPin = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'update_pin',
+        usuarioId: okReg.usuarioId,
+        currentPin: '654321',
+        newPin: '1234'
+      })
+    }
+  }).getContent());
+  assert.equal(badNewPin.success, false);
+
+  // 4. Anti-enumeração: request_pin_reset para e-mail inexistente responde sucesso neutro e NÃO envia e-mail
+  const unknownReq = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'request_pin_reset',
+        email: 'nao.existe@gmail.com'
+      })
+    }
+  }).getContent());
+  assert.equal(unknownReq.success, true);
+  assert.equal(unknownReq.sent, true);
+  assert.equal(sentEmails.length, 0, 'Não deve enviar e-mail para conta inexistente');
+
+  // 5. Bloqueia conta via 5 tentativas erradas para confirmar que a recuperação desbloqueia o acesso
+  for (let i = 0; i < 5; i++) {
+    sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: 'register_user',
+          onlyExisting: true,
+          email: 'fisio.pin6@gmail.com',
+          pin: '000000'
+        })
+      }
+    });
+  }
+
+  // 6. Solicita recuperação por e-mail cadastrado -> envia código de 6 dígitos
+  const resetReq = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'request_pin_reset',
+        email: 'fisio.pin6@gmail.com'
+      })
+    }
+  }).getContent());
+  assert.equal(resetReq.success, true);
+  assert.equal(resetReq.sent, true);
+  assert.equal(sentEmails.length, 1, 'Deve enviar 1 e-mail de recuperação via MailApp');
+  assert.equal(sentEmails[0].to, 'fisio.pin6@gmail.com');
+
+  const codeMatch = String(sentEmails[0].body || '').match(/\b(\d{6})\b/);
+  assert.ok(codeMatch, 'Corpo do e-mail deve conter o código numérico de 6 dígitos');
+  const recoveryCode = codeMatch[1];
+
+  // 7. Cooldown de 60s bloqueia reenvio imediato
+  const cooldownReq = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'request_pin_reset',
+        email: 'fisio.pin6@gmail.com'
+      })
+    }
+  }).getContent());
+  assert.equal(cooldownReq.success, false);
+  assert.equal(sentEmails.length, 1, 'Cooldown não pode disparar segundo e-mail');
+
+  // 8. Código incorreto é rejeitado
+  const wrongCode = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'confirm_pin_reset',
+        email: 'fisio.pin6@gmail.com',
+        code: recoveryCode === '111111' ? '222222' : '111111',
+        newPin: '789012'
+      })
+    }
+  }).getContent());
+  assert.equal(wrongCode.success, false);
+
+  // 9. Novo PIN com tamanho diferente de 6 é rejeitado na confirmação
+  const shortNewPin = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'confirm_pin_reset',
+        email: 'fisio.pin6@gmail.com',
+        code: recoveryCode,
+        newPin: '1234'
+      })
+    }
+  }).getContent());
+  assert.equal(shortNewPin.success, false);
+
+  // 10. Confirmação com código válido redefine PIN para 789012, limpa bloqueio e retorna dados da conta
+  const okConfirm = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'confirm_pin_reset',
+        email: 'fisio.pin6@gmail.com',
+        code: recoveryCode,
+        newPin: '789012'
+      })
+    }
+  }).getContent());
+  assert.equal(okConfirm.success, true);
+  assert.equal(okConfirm.usuarioId, okReg.usuarioId);
+  assert.equal(okConfirm.spreadsheetId, okReg.spreadsheetId);
+  assert.equal(okConfirm.hasPin, true);
+
+  // 11. Código é de uso único (reuso deve falhar)
+  const reuseConfirm = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'confirm_pin_reset',
+        email: 'fisio.pin6@gmail.com',
+        code: recoveryCode,
+        newPin: '112233'
+      })
+    }
+  }).getContent());
+  assert.equal(reuseConfirm.success, false, 'Código de recuperação não pode ser reutilizado');
+
+  // 12. Login com PIN antigo falha e login com novo PIN (789012) funciona imediatamente (bloqueio limpo)
+  const oldPinLogin = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'register_user',
+        onlyExisting: true,
+        email: 'fisio.pin6@gmail.com',
+        pin: '654321'
+      })
+    }
+  }).getContent());
+  assert.equal(oldPinLogin.success, false);
+
+  const newPinLogin = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'register_user',
+        onlyExisting: true,
+        email: 'fisio.pin6@gmail.com',
+        pin: '789012'
+      })
+    }
+  }).getContent());
+  assert.equal(newPinLogin.success, true);
+  assert.equal(newPinLogin.usuarioId, okReg.usuarioId);
 });

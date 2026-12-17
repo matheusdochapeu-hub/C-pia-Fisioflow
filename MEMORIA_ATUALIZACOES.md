@@ -1,7 +1,18 @@
 # Memória de Atualizações — FisioFlow (`fisioflow`)
 
 Data da consolidação: `17/12/2026`  
-Versão do Service Worker: `fisioflow-v64` (`sw.js`)
+Versão do Service Worker: `fisioflow-v65` (`sw.js`)
+
+---
+
+## 35. PIN Fixo de 6 Números e Recuperação "Esqueci Minha Senha" por E-mail (`v65`)
+- **PIN fixado em exatamente 6 números (`/^\d{6}$/`):**
+  - Atualizados o campo de entrada (`#setupPinInput` com `maxlength="6"`, `placeholder="Ex: 123456"` e contador regressivo em tempo real), as telas de cadastro, login, alteração de PIN (`abrirModalPinAcesso`) e exclusão de conta (`openDeleteAccountModal`), além da validação backend em `Code.gs` (`ACCESS_PIN_LENGTH = 6`, `isValidAccessPin_`).
+  - Contas legadas com PIN antigo de 4–8 dígitos continuam podendo entrar e migrar para um novo PIN de 6 dígitos na troca ou recuperação.
+- **Recuperação de acesso `"Esqueci minha senha"` via e-mail cadastrado:**
+  - Adicionado botão **`Esqueci minha senha`** (`#btnForgotPinLink` → `openForgotPinModal()`) logo abaixo do campo de PIN na tela de acesso e também no modal de troca de PIN em Configurações.
+  - Fluxo em 2 passos no modal: (1) envia código temporário de 6 dígitos para o e-mail cadastrado (`action: 'request_pin_reset'` via `MailApp.sendEmail`, validade de 15 minutos, cooldown de 60s, resposta neutra anti-enumeração); (2) valida código (máximo de 5 tentativas, uso único), grava o novo PIN de 6 dígitos em SHA-256 (`action: 'confirm_pin_reset'`), remove eventual bloqueio temporário por tentativas incorretas e reconecta automaticamente o app.
+- **Service Worker & Testes:** `fisioflow-v65`, cobertura completa em `test/provisioning.test.js` e `test/helpers.test.js`.
 
 ---
 

@@ -149,12 +149,115 @@ function resetPinFailures_(scopeKey) {
   writePinFailCount_(key, 0);
 }
 
+var ACCESS_PIN_LENGTH = 6;
+var PIN_RESET_TTL_SECONDS = 900; // 15 minutos
+var PIN_RESET_MAX_ATTEMPTS = 5;
+var PIN_RESET_COOLDOWN_MS = 60000; // 60 segundos entre envios para o mesmo e-mail
+var _localPinResetFallback_ = {};
+
 function normalizeAccessPin_(pin) {
   return String(pin === undefined || pin === null ? '' : pin).replace(/\s+/g, '');
 }
 
 function isValidAccessPin_(pin) {
-  return /^\d{4,8}$/.test(normalizeAccessPin_(pin));
+  return /^\d{6}$/.test(normalizeAccessPin_(pin));
+}
+
+function getPinResetCacheKey_(email) {
+  var clean = String(email || '').trim().toLowerCase();
+  if (!clean) return '';
+  try {
+    if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.computeDigest === 'function') {
+      var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'pin_reset:' + clean, Utilities.Charset.UTF_8);
+      var hex = '';
+      for (var i = 0; i < digest.length; i++) {
+        var b = digest[i] < 0 ? digest[i] + 256 : digest[i];
+        var h = b.toString(16);
+        hex += (h.length === 1 ? '0' : '') + h;
+      }
+      return 'pin_rst_' + hex.substring(0, 32);
+    }
+  } catch (e) {}
+  return 'pin_rst_' + clean.replace(/[^a-z0-9_@.-]/g, '_').substring(0, 48);
+}
+
+function readPinResetRecord_(email) {
+  var key = getPinResetCacheKey_(email);
+  if (!key) return null;
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      var c = CacheService.getScriptCache();
+      if (c) {
+        var raw = c.get(key);
+        return raw ? JSON.parse(raw) : null;
+      }
+    }
+  } catch (e) {}
+  var rec = _localPinResetFallback_[key];
+  if (rec && rec.expiresAt > Date.now()) return rec;
+  if (rec) delete _localPinResetFallback_[key];
+  return null;
+}
+
+function writePinResetRecord_(email, rec) {
+  var key = getPinResetCacheKey_(email);
+  if (!key) return;
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      var c = CacheService.getScriptCache();
+      if (c) {
+        if (!rec) c.remove(key);
+        else c.put(key, JSON.stringify(rec), PIN_RESET_TTL_SECONDS);
+        return;
+      }
+    }
+  } catch (e) {}
+  if (!rec) {
+    delete _localPinResetFallback_[key];
+  } else {
+    _localPinResetFallback_[key] = rec;
+  }
+}
+
+function clearPinResetRecord_(email) {
+  writePinResetRecord_(email, null);
+}
+
+function generateRecoveryCode_() {
+  try {
+    if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.computeDigest === 'function') {
+      var seed = (typeof Utilities.getUuid === 'function' ? Utilities.getUuid() : '') + ':' + Date.now() + ':' + Math.random();
+      var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, seed, Utilities.Charset.UTF_8);
+      var num = (((digest[0] & 0x7f) << 24) | ((digest[1] & 0xff) << 16) | ((digest[2] & 0xff) << 8) | (digest[3] & 0xff)) >>> 0;
+      var code6 = String(num % 1000000);
+      while (code6.length < 6) code6 = '0' + code6;
+      return code6;
+    }
+  } catch (e) {}
+  var rnd = Math.floor(100000 + Math.random() * 900000);
+  return String(rnd);
+}
+
+function findUserRowByEmail_(uSheet, email) {
+  if (!uSheet || !email) return null;
+  var target = String(email).trim().toLowerCase();
+  var data = uSheet.getDataRange().getValues();
+  for (var i = 1; i < data.length; i++) {
+    var rowEmail = String(data[i][1] || '').trim().toLowerCase();
+    if (rowEmail && rowEmail === target) {
+      return {
+        rowIdx: i + 1,
+        uid: String(data[i][0] || '').trim(),
+        email: rowEmail,
+        nome: String(data[i][2] || '').trim(),
+        documento: String(data[i][3] || '').trim(),
+        spreadsheetId: String(data[i][4] || '').trim(),
+        spreadsheetUrl: String(data[i][5] || '').trim(),
+        pinHash: String(data[i][8] || '').trim()
+      };
+    }
+  }
+  return null;
 }
 
 function hashAccessPin_(pin, salt) {
@@ -469,7 +572,7 @@ function resolveSpreadsheet_(usuarioId, meta, options) {
     // Se é uma conta legada ainda sem PIN e o usuário informou um PIN válido no login, ativa a proteção agora
     if (allowEmailLookup && !foundPinHash && rawPin) {
       if (!isValidAccessPin_(rawPin)) {
-        throw new Error('PIN_INVALID:O PIN de acesso deve conter entre 4 e 8 dígitos numéricos.');
+        throw new Error('PIN_INVALID:O PIN de acesso deve conter exatamente 6 dígitos numéricos.');
       }
       var upgradedHash = hashAccessPin_(rawPin, foundRowUid);
       try {
@@ -527,9 +630,9 @@ function resolveSpreadsheet_(usuarioId, meta, options) {
 
   var actualId = _activeResolvedUserId_ || (rawUid && rawUid.indexOf('@') === -1 ? rawUid : generateSecureUsuarioId_());
   var newPinHash = foundPinHash || '';
-  if (rawPin && !newPinHash) {
+  if (!newPinHash) {
     if (!isValidAccessPin_(rawPin)) {
-      throw new Error('PIN_INVALID:O PIN de acesso deve conter entre 4 e 8 dígitos numéricos.');
+      throw new Error('PIN_INVALID:O PIN de acesso deve conter exatamente 6 dígitos numéricos.');
     }
     newPinHash = hashAccessPin_(rawPin, actualId);
   }
@@ -1541,6 +1644,178 @@ function doPost(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
 
+    /* ---------- Recuperação de PIN / Esqueci Minha Senha (Envio de Código por E-mail) ---------- */
+    if (body.action === 'request_pin_reset') {
+      var reqEmail = String(body.email || body.calendarId || '').trim().toLowerCase();
+      if (!reqEmail || reqEmail.indexOf('@') === -1) {
+        result.success = false;
+        result.error = 'Informe um e-mail válido para receber o código de recuperação.';
+        return ContentService.createTextOutput(JSON.stringify(result))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      var existingReset = readPinResetRecord_(reqEmail);
+      if (existingReset && existingReset.sentAt && (Date.now() - existingReset.sentAt) < PIN_RESET_COOLDOWN_MS) {
+        var waitSec = Math.ceil((PIN_RESET_COOLDOWN_MS - (Date.now() - existingReset.sentAt)) / 1000);
+        result.success = false;
+        result.error = 'Aguarde ' + waitSec + ' segundo(s) antes de solicitar um novo código.';
+        return ContentService.createTextOutput(JSON.stringify(result))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      var masterForReset = SpreadsheetApp.getActiveSpreadsheet();
+      var uSheetReset = masterForReset && masterForReset.getSheetByName(SHEET_USUARIOS);
+      var foundUser = uSheetReset ? findUserRowByEmail_(uSheetReset, reqEmail) : null;
+      if (foundUser && foundUser.uid) {
+        var recoveryCode = generateRecoveryCode_();
+        var codeHash = hashAccessPin_(recoveryCode, 'reset:' + reqEmail);
+        var nowMs = Date.now();
+        writePinResetRecord_(reqEmail, {
+          codeHash: codeHash,
+          uid: foundUser.uid,
+          email: reqEmail,
+          sentAt: nowMs,
+          expiresAt: nowMs + (PIN_RESET_TTL_SECONDS * 1000),
+          attempts: 0
+        });
+        var profName = foundUser.nome || 'Profissional';
+        var plainBody = 'Olá, ' + profName + '!\n\n' +
+          'Recebemos uma solicitação para redefinir o PIN de acesso da sua conta Fisioflow.\n\n' +
+          'Seu código de verificação (válido por 15 minutos): ' + recoveryCode + '\n\n' +
+          'Digite este código no aplicativo e escolha um novo PIN de 6 números.\n\n' +
+          'Se você não solicitou esta recuperação, ignore este e-mail com segurança — seu PIN atual permanece inalterado.\n\n' +
+          'Equipe Fisioflow';
+        var htmlBody = '<div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;background:#FBF3EC;border-radius:16px;border:1px solid #EAD9C9;color:#3A2A20;">' +
+          '<h2 style="margin:0 0 8px;color:#8F3F20;font-family:Georgia,serif;">Fisioflow · Recuperação de PIN</h2>' +
+          '<p style="font-size:14px;line-height:1.5;margin:0 0 16px;">Olá, <strong>' + profName + '</strong>! Use o código abaixo no aplicativo para criar um novo PIN de acesso de 6 números:</p>' +
+          '<div style="background:#FFFFFF;border:2px solid #B5542E;border-radius:12px;padding:16px;text-align:center;font-size:30px;font-weight:700;letter-spacing:8px;color:#8F3F20;font-family:monospace;">' + recoveryCode + '</div>' +
+          '<p style="font-size:12px;color:#8A6F5E;margin:14px 0 0;line-height:1.45;">Este código expira em <strong>15 minutos</strong> e só pode ser usado uma vez. Se você não pediu esta recuperação, pode ignorar este e-mail.</p>' +
+          '</div>';
+        try {
+          MailApp.sendEmail({
+            to: reqEmail,
+            subject: 'Fisioflow — Código para redefinir seu PIN de acesso',
+            body: plainBody,
+            htmlBody: htmlBody
+          });
+        } catch (mailErr) {
+          clearPinResetRecord_(reqEmail);
+          result.success = false;
+          result.error = 'Não foi possível enviar o e-mail de recuperação neste momento (' + (mailErr && mailErr.message ? mailErr.message : 'erro de envio') + ').';
+          return ContentService.createTextOutput(JSON.stringify(result))
+            .setMimeType(ContentService.MimeType.JSON);
+        }
+      }
+      // Resposta neutra (anti-enumeração de e-mails)
+      result.sent = true;
+      result.message = 'Se este e-mail estiver cadastrado no Fisioflow, enviamos um código de 6 dígitos para sua caixa de entrada (válido por 15 minutos).';
+      return ContentService.createTextOutput(JSON.stringify(result))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    /* ---------- Confirmação do Código de Recuperação e Redefinição do PIN (6 dígitos) ---------- */
+    if (body.action === 'confirm_pin_reset') {
+      var confEmail = String(body.email || body.calendarId || '').trim().toLowerCase();
+      var confCode = normalizeAccessPin_(body.code);
+      var confNewPin = normalizeAccessPin_(body.newPin || body.pin);
+      if (!confEmail || confEmail.indexOf('@') === -1) {
+        result.success = false;
+        result.error = 'Informe o e-mail cadastrado na sua conta.';
+        return ContentService.createTextOutput(JSON.stringify(result))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      if (!/^\d{6}$/.test(confCode)) {
+        result.success = false;
+        result.error = 'Informe o código de 6 dígitos enviado para o seu e-mail.';
+        return ContentService.createTextOutput(JSON.stringify(result))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      if (!isValidAccessPin_(confNewPin)) {
+        result.success = false;
+        result.error = 'O novo PIN de acesso deve conter exatamente 6 dígitos numéricos.';
+        return ContentService.createTextOutput(JSON.stringify(result))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      var recReset = readPinResetRecord_(confEmail);
+      if (!recReset || !recReset.codeHash || Date.now() > recReset.expiresAt) {
+        clearPinResetRecord_(confEmail);
+        result.success = false;
+        result.error = 'Código expirado ou inválido. Solicite um novo código de recuperação por e-mail.';
+        return ContentService.createTextOutput(JSON.stringify(result))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      if ((recReset.attempts || 0) >= PIN_RESET_MAX_ATTEMPTS) {
+        clearPinResetRecord_(confEmail);
+        result.success = false;
+        result.error = 'Muitas tentativas incorretas. Solicite um novo código de recuperação por e-mail.';
+        return ContentService.createTextOutput(JSON.stringify(result))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      if (hashAccessPin_(confCode, 'reset:' + confEmail) !== recReset.codeHash) {
+        recReset.attempts = (recReset.attempts || 0) + 1;
+        if (recReset.attempts >= PIN_RESET_MAX_ATTEMPTS) {
+          clearPinResetRecord_(confEmail);
+          result.success = false;
+          result.error = 'Código incorreto e limite de tentativas atingido. Solicite um novo código por e-mail.';
+        } else {
+          writePinResetRecord_(confEmail, recReset);
+          result.success = false;
+          result.error = 'Código de verificação incorreto. Confira os 6 dígitos enviados ao seu e-mail.';
+        }
+        return ContentService.createTextOutput(JSON.stringify(result))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+
+      var masterConf = SpreadsheetApp.getActiveSpreadsheet();
+      var uSheetConf = masterConf && masterConf.getSheetByName(SHEET_USUARIOS);
+      var userConf = uSheetConf ? findUserRowByEmail_(uSheetConf, confEmail) : null;
+      if (!userConf || !userConf.uid || userConf.uid !== recReset.uid) {
+        clearPinResetRecord_(confEmail);
+        result.success = false;
+        result.error = 'Conta não localizada para redefinir o PIN.';
+        return ContentService.createTextOutput(JSON.stringify(result))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+
+      ensureHeaders_(uSheetConf, USUARIOS_HEADERS);
+      uSheetConf.getRange(userConf.rowIdx, 9).setValue(hashAccessPin_(confNewPin, userConf.uid));
+      uSheetConf.getRange(userConf.rowIdx, 8).setValue(new Date());
+      try { SpreadsheetApp.flush(); } catch (eConfFlush) {}
+      clearPinResetRecord_(confEmail);
+      resetPinFailures_(confEmail);
+      resetPinFailures_(userConf.uid);
+
+      var userProfile = {
+        nome: userConf.nome,
+        documento: userConf.documento,
+        email: confEmail,
+        telefone: '',
+        enderecoBase: '',
+        carKmPerLiter: 12,
+        gasPrice: 5.80
+      };
+      if (userConf.spreadsheetId) {
+        try {
+          var openedSs = SpreadsheetApp.openById(userConf.spreadsheetId);
+          _currentSS_ = openedSs;
+          var savedCfg = getConfigObject_();
+          if (savedCfg.NomeProfissional) userProfile.nome = savedCfg.NomeProfissional;
+          if (savedCfg.Documento) userProfile.documento = savedCfg.Documento;
+          if (savedCfg.Telefone) userProfile.telefone = savedCfg.Telefone;
+          if (savedCfg.EnderecoBase) userProfile.enderecoBase = savedCfg.EnderecoBase;
+          if (savedCfg.ConsumoKmL) userProfile.carKmPerLiter = parseFloat(savedCfg.ConsumoKmL) || 12;
+          if (savedCfg.PrecoGasolina) userProfile.gasPrice = parseFloat(savedCfg.PrecoGasolina) || 5.80;
+        } catch (eOpenConf) {}
+      }
+
+      result.usuarioId = userConf.uid;
+      result.hasPin = true;
+      result.spreadsheetId = userConf.spreadsheetId;
+      result.spreadsheetUrl = userConf.spreadsheetUrl;
+      result.profile = userProfile;
+      result.message = 'PIN de 6 dígitos redefinido com sucesso!';
+      return ContentService.createTextOutput(JSON.stringify(result))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
     var isRegisterAction = (body.action === 'register_user');
     var onlyExisting = !!(isRegisterAction && body.onlyExisting);
     var usuarioId = isRegisterAction ? (body.usuarioId || body.email || '') : (body.usuarioId || '');
@@ -1566,7 +1841,7 @@ function doPost(e) {
       var currentPin = normalizeAccessPin_(body.currentPin);
       if (!isValidAccessPin_(newPin)) {
         result.success = false;
-        result.error = 'O PIN de acesso deve conter entre 4 e 8 dígitos numéricos.';
+        result.error = 'O PIN de acesso deve conter exatamente 6 dígitos numéricos.';
         return ContentService.createTextOutput(JSON.stringify(result))
           .setMimeType(ContentService.MimeType.JSON);
       }
