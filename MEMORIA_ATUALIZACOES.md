@@ -1,7 +1,15 @@
 # Memória de Atualizações — FisioFlow (`fisioflow`)
 
-Data da consolidação: `09/12/2026`  
-Versão do Service Worker: `fisioflow-v62` (`sw.js`)
+Data da consolidação: `17/12/2026`  
+Versão do Service Worker: `fisioflow-v63` (`sw.js`)
+
+---
+
+## 33. Nova Logo PWA "Fisioflow" sem Cantos Pretos e Enquadramento Corrigido (`v63`)
+- **Causa dos cantos pretos e desalinhamento:** Os ícones PNG anteriores (`icon-192.png`, `icon-512.png`, `icon-maskable-512.png`) tinham cantos arredondados transparentes que Android/iOS preenchiam com preto sólido na tela de abertura (splash) e nos ícones adaptativos.
+- **Nova identidade dos ícones:** Gerados em **RGB 100% opaco ponta a ponta** (zero transparência) no gradiente terracota oficial do app (`#C86238` → `#B5542E` → `#8F3F20`), com a folha outonal centralizada na zona segura e o nome **`Fisioflow`** na fonte oficial **`Fraunces` Bold** (`#FBF3EC` com contorno `#5A220D`) sobre a folha.
+- **Splash, Manifest & Cache:** Atualizados `icons/icon-192.png`, `icons/icon-512.png`, `icons/icon-maskable-512.png`, `favicon.ico`, `manifest.json`, `index.html` (logo centralizada no fundo `#FBF3EC`), `atendimentos.html` (`apple-touch-icon` 512px) e `sw.js` (`fisioflow-v63`).
+- **Testes:** Adicionada validação automatizada de dimensões e opacidade RGB dos ícones PNG em `test/helpers.test.js`.
 
 ---
 

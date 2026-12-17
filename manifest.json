@@ -1,7 +1,7 @@
 {
-  "name": "FisioFlow · Gestão para Fisioterapia",
-  "short_name": "FisioFlow",
-  "description": "FisioFlow — Aplicativo PWA para gestão de atendimentos, prontuários CREFITO e controle financeiro de fisioterapia.",
+  "name": "Fisioflow · Gestão para Fisioterapia",
+  "short_name": "Fisioflow",
+  "description": "Fisioflow — Aplicativo PWA para gestão de atendimentos, prontuários CREFITO e controle financeiro de fisioterapia.",
   "lang": "pt-BR",
   "dir": "ltr",
   "id": "./",
@@ -13,8 +13,8 @@
   "theme_color": "#B5542E",
   "categories": ["health", "medical", "productivity"],
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icons/icon-192.png?v=63", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png?v=63", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png?v=63", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

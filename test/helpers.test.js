@@ -2055,3 +2055,33 @@ describe('Responsável pelo Pagamento (Pagador) na Ficha do Paciente', () => {
     assert.ok(codeGs.includes("responsavelCpf: 'ResponsavelCpf'"), 'update_patient mapeia responsavelCpf');
   });
 });
+
+
+describe('Ícones PWA e Logo Fisioflow sem cantos pretos (v63)', () => {
+  function readPngMeta(relPath) {
+    const buf = fs.readFileSync(path.join(__dirname, '..', relPath));
+    assert.equal(buf.toString('hex', 0, 8), '89504e470d0a1a0a', `${relPath} deve ser PNG válido`);
+    return {
+      width: buf.readUInt32BE(16),
+      height: buf.readUInt32BE(20),
+      colorType: buf[25] // 2 = Truecolor RGB (100% opaco, sem canal alpha/cantos pretos)
+    };
+  }
+
+  test('todos os ícones PWA têm dimensões exatas e são 100% opacos (RGB, sem cantos transparentes/pretos)', () => {
+    const i192 = readPngMeta('icons/icon-192.png');
+    assert.deepEqual(i192, { width: 192, height: 192, colorType: 2 });
+    const i512 = readPngMeta('icons/icon-512.png');
+    assert.deepEqual(i512, { width: 512, height: 512, colorType: 2 });
+    const iMask = readPngMeta('icons/icon-maskable-512.png');
+    assert.deepEqual(iMask, { width: 512, height: 512, colorType: 2 });
+  });
+
+  test('manifest.json e HTML apontam para o nome Fisioflow, cores do app e ícones atualizados', () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../manifest.json'), 'utf-8'));
+    assert.equal(manifest.short_name, 'Fisioflow');
+    assert.equal(manifest.background_color, '#FBF3EC');
+    assert.equal(manifest.theme_color, '#B5542E');
+    assert.ok(html.includes('icons/icon-512.png?v=63'), 'apple-touch-icon usa 512px atualizado');
+  });
+});

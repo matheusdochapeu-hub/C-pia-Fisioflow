@@ -1,6 +1,6 @@
 /* Service worker do app Atendimentos (Fisioterapia).
    Incrementar CACHE_VERSION ao publicar mudanças de assets para invalidar o cache. */
-var CACHE_VERSION = 'fisioflow-v62';
+var CACHE_VERSION = 'fisioflow-v63';
 var CORE_CACHE = CACHE_VERSION + '-core';
 var RUNTIME_CACHE = CACHE_VERSION + '-runtime';
 
@@ -11,9 +11,10 @@ var CORE_ASSETS = [
   './atendimentos.html',
   './index.html',
   './manifest.json',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-maskable-512.png',
+  './favicon.ico?v=63',
+  './icons/icon-192.png?v=63',
+  './icons/icon-512.png?v=63',
+  './icons/icon-maskable-512.png?v=63',
   './icons/pix_qr.svg',
   './scripts/qrcode.min.js'
 ];
