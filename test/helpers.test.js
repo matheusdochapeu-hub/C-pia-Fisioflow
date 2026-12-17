@@ -2269,4 +2269,16 @@ describe('Aniversários de Pacientes (2027+) no Calendário, Aba Agenda e Google
     assert.ok(codeGs.includes("action === 'sync_birthdays'"));
     assert.ok(codeGs.includes('function syncPatientBirthdayEvent_('));
   });
+
+  test('notificação fica abaixo de mês/ano, pode ser fechada e reaberta individualmente ao lado de Exibir valores', () => {
+    const idxMonthNav = html.indexOf('<div class="month-nav">');
+    const idxBanner = html.indexOf('<div id="agendaBirthdayBanner">');
+    assert.ok(idxMonthNav > -1 && idxBanner > idxMonthNav, 'agendaBirthdayBanner deve ficar abaixo de month-nav');
+    const idxShowBtn = html.indexOf('id="agendaShowNotifsBtn"');
+    const idxEyeBtn = html.indexOf('id="agendaEyeToggleBtn"');
+    assert.ok(idxShowBtn > -1 && idxShowBtn < idxEyeBtn);
+    assert.ok(html.includes('Exibir notificações'));
+    assert.ok(html.includes('function dismissBirthdayNotification('));
+    assert.ok(html.includes('function restoreBirthdayNotification('));
+  });
 });

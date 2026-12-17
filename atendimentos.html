@@ -179,6 +179,24 @@
     background:#dcfce7;color:#166534;border:1px solid #86efac;font-size:11px;font-weight:700;
     text-decoration:none;cursor:pointer;white-space:nowrap;
   }
+  .bday-dismiss-btn{
+    border:none;background:transparent;color:#9f1239;opacity:0.62;
+    font-size:13px;line-height:1;padding:3px 6px;border-radius:6px;cursor:pointer;
+    transition:opacity .15s ease,background .15s ease;flex-shrink:0;
+  }
+  .bday-dismiss-btn:hover{opacity:1;background:rgba(225,29,72,0.12);}
+  .bday-restore-overlay{
+    position:fixed;inset:0;background:rgba(15,23,42,0.48);z-index:10060;
+    display:flex;align-items:center;justify-content:center;padding:16px;
+  }
+  .bday-restore-card{
+    width:100%;max-width:440px;background:var(--surface);border:1px solid var(--line);
+    border-radius:var(--radius-md);padding:16px;box-shadow:0 16px 40px rgba(0,0,0,0.22);
+  }
+  .bday-restore-item{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:9px 11px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-xs);
+  }
 
   .card{
     background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
@@ -2230,10 +2248,16 @@
     <div id="tabAgendaView" class="tab-view hidden">
       <div class="agenda-privacy-bar" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
         <span style="font-size:12px;font-weight:700;color:var(--ink-soft);text-transform:uppercase;letter-spacing:0.5px;">🗓️ Agenda de Atendimentos</span>
-        <button id="agendaEyeToggleBtn" class="eye-toggle-btn" onclick="toggleHideFinancials()" title="Ocultar ou exibir valores">
-          <span id="agendaEyeIcon">🙈</span>
-          <span id="agendaEyeText">Exibir valores</span>
-        </button>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto;">
+          <button type="button" id="agendaShowNotifsBtn" class="eye-toggle-btn hidden" onclick="openDismissedNotificationsModal()" title="Ver e reabrir notificações fechadas">
+            <span>🔔</span>
+            <span id="agendaShowNotifsText">Exibir notificações</span>
+          </button>
+          <button id="agendaEyeToggleBtn" class="eye-toggle-btn" onclick="toggleHideFinancials()" title="Ocultar ou exibir valores">
+            <span id="agendaEyeIcon">🙈</span>
+            <span id="agendaEyeText">Exibir valores</span>
+          </button>
+        </div>
       </div>
       <!-- Vínculo com Google Agenda (Recolhido / Reduzido por padrão) -->
       <details id="gcalDetailsWrapper" class="gcal-details-compact">
@@ -2254,8 +2278,6 @@
         </div>
       </details>
 
-      <div id="agendaBirthdayBanner"></div>
-
       <!-- Botão discreto para quando a agenda estiver conectada/testada -->
       <div id="gcalConnectedBar" style="display:none;justify-content:flex-end;align-items:center;margin-bottom:8px;">
         <button type="button" class="btn-gcal-discreet" onclick="openCalendarSettingsModal()" title="Google Agenda conectada. Toque para gerenciar configurações.">
@@ -2270,6 +2292,8 @@
         <div class="label" id="agendaMonthLabel">-</div>
         <button onclick="shiftAgendaMonth(1)" aria-label="Próximo mês">&rsaquo;</button>
       </div>
+
+      <div id="agendaBirthdayBanner"></div>
 
       <div class="agenda-kpi-grid">
         <div class="agenda-kpi-card" id="agendaKpiCardTotal" onclick="setAgendaStatusFilter('')" title="Ver todos os agendamentos do mês">
@@ -12072,13 +12096,180 @@ function renderBirthdayNotifItemHtml(entry){
   '</div>';
 }
 
+var BDAY_DISMISSED_STORAGE_KEY = 'ff_dismissed_bday_notifs_v1';
+var _lastRenderedBdayNotifs = {};
+
+function getBirthdayWeekStartIso(refDateIso){
+  var parts = String(refDateIso || '').split('-');
+  if(parts.length !== 3) return '';
+  var refD = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10), 12, 0, 0);
+  if(isNaN(refD.getTime())) return '';
+  var sun = new Date(refD.getTime());
+  sun.setDate(refD.getDate() - refD.getDay());
+  return isoDate(sun);
+}
+
+function getDismissedBirthdayNotifs(){
+  try{
+    var raw = localStorage.getItem(BDAY_DISMISSED_STORAGE_KEY);
+    if(!raw) return {};
+    var parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+  }catch(e){
+    return {};
+  }
+}
+
+function saveDismissedBirthdayNotifs(map){
+  try{
+    localStorage.setItem(BDAY_DISMISSED_STORAGE_KEY, JSON.stringify(map || {}));
+  }catch(e){}
+}
+
+function dismissBirthdayNotification(notifId){
+  if(!notifId) return;
+  var dismissed = getDismissedBirthdayNotifs();
+  var meta = _lastRenderedBdayNotifs[notifId] || { id: notifId, title: 'Notificação de aniversário', subtitle: '' };
+  dismissed[notifId] = {
+    id: notifId,
+    title: meta.title || 'Notificação de aniversário',
+    subtitle: meta.subtitle || '',
+    dismissedAt: new Date().toISOString()
+  };
+  saveDismissedBirthdayNotifs(dismissed);
+  if(typeof renderAgendaBirthdayNotification === 'function') renderAgendaBirthdayNotification();
+}
+
+function restoreBirthdayNotification(notifId){
+  if(!notifId) return;
+  var dismissed = getDismissedBirthdayNotifs();
+  if(dismissed[notifId]){
+    delete dismissed[notifId];
+    saveDismissedBirthdayNotifs(dismissed);
+  }
+  if(String(notifId).indexOf('month:') === 0 && typeof agendaMonth !== 'undefined'){
+    var ym = String(notifId).slice(6).split('-');
+    if(ym.length === 2){
+      var my = parseInt(ym[0], 10), mm = parseInt(ym[1], 10) - 1;
+      if(my >= MIN_BIRTHDAY_YEAR && mm >= 0 && mm <= 11){
+        agendaMonth = new Date(my, mm, 1);
+        agendaSelectedDay = null;
+      }
+    }
+  } else if(String(notifId).indexOf('week:') === 0 && typeof agendaMonth !== 'undefined'){
+    var weekIso = String(notifId).slice(5);
+    var curWeekKey = 'week:' + getBirthdayWeekStartIso(isoDate(new Date()));
+    if(notifId !== curWeekKey && /^\d{4}-\d{2}-\d{2}$/.test(weekIso)){
+      var wp = weekIso.split('-');
+      var wd = new Date(parseInt(wp[0], 10), parseInt(wp[1], 10) - 1, parseInt(wp[2], 10), 12, 0, 0);
+      if(!isNaN(wd.getTime())){
+        var targetDate = wd;
+        for(var k = 0; k < 7; k++){
+          var probe = new Date(wd.getTime());
+          probe.setDate(wd.getDate() + k);
+          if(probe.getFullYear() >= MIN_BIRTHDAY_YEAR){
+            var probeIso = isoDate(probe);
+            var hasB = (patients || []).some(function(p){
+              return isActiveBirthdayPatient(p) && getBirthdayIsoForYear(p.dataNascimento, probe.getFullYear()) === probeIso;
+            });
+            if(hasB){ targetDate = probe; break; }
+          }
+        }
+        agendaMonth = new Date(targetDate.getFullYear(), targetDate.getMonth(), 1);
+        agendaSelectedDay = isoDate(targetDate);
+      }
+    }
+  }
+  closeDismissedNotificationsModal();
+  if(typeof renderAgendaTab === 'function') renderAgendaTab();
+}
+
+function restoreAllBirthdayNotifications(){
+  saveDismissedBirthdayNotifs({});
+  closeDismissedNotificationsModal();
+  if(typeof renderAgendaBirthdayNotification === 'function') renderAgendaBirthdayNotification();
+}
+
+function closeDismissedNotificationsModal(){
+  var el = document.getElementById('bdayNotifRestoreOverlay');
+  if(el) el.remove();
+}
+
+function openDismissedNotificationsModal(){
+  closeDismissedNotificationsModal();
+  var dismissed = getDismissedBirthdayNotifs();
+  var items = Object.keys(dismissed).map(function(k){ return dismissed[k]; }).filter(Boolean);
+  items.sort(function(a, b){ return String(b.dismissedAt || '').localeCompare(String(a.dismissedAt || '')); });
+
+  var bodyHtml = items.length === 0
+    ? '<div style="text-align:center;padding:16px;font-size:12.5px;color:var(--ink-soft);">Nenhuma notificação fechada no momento.</div>'
+    : items.map(function(it){
+        return '<div class="bday-restore-item">' +
+          '<div style="min-width:0;flex:1;">' +
+            '<div style="font-size:12.5px;font-weight:700;color:var(--ink);">🎂 ' + escapeHtml(it.title || it.id) + '</div>' +
+            (it.subtitle ? '<div style="font-size:11.5px;color:var(--ink-soft);margin-top:2px;line-height:1.35;">' + escapeHtml(it.subtitle) + '</div>' : '') +
+          '</div>' +
+          '<button type="button" class="btn small primary" style="width:auto;padding:5px 10px;font-size:11px;flex-shrink:0;" onclick="restoreBirthdayNotification(\''+escapeHtml(it.id)+'\')">Reabrir</button>' +
+        '</div>';
+      }).join('');
+
+  var overlay = document.createElement('div');
+  overlay.id = 'bdayNotifRestoreOverlay';
+  overlay.className = 'bday-restore-overlay';
+  overlay.onclick = function(ev){ if(ev.target === overlay) closeDismissedNotificationsModal(); };
+  overlay.innerHTML = '<div class="bday-restore-card">' +
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">' +
+      '<div style="font-size:14px;font-weight:800;color:var(--ink);">🔔 Notificações fechadas</div>' +
+      '<button type="button" class="bday-dismiss-btn" style="font-size:15px;" onclick="closeDismissedNotificationsModal()" title="Fechar">&#10005;</button>' +
+    '</div>' +
+    '<div style="font-size:11.5px;color:var(--ink-soft);margin-bottom:10px;">Escolha qual notificação de aniversário deseja exibir novamente na Agenda:</div>' +
+    '<div style="display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto;">' + bodyHtml + '</div>' +
+    (items.length > 1
+      ? '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;border-top:1px solid var(--line);padding-top:10px;">' +
+          '<button type="button" class="btn small ghost" style="width:auto;" onclick="restoreAllBirthdayNotifications()">Reabrir todas</button>' +
+        '</div>'
+      : '') +
+  '</div>';
+  document.body.appendChild(overlay);
+}
+
+function updateShowNotificationsButton(dismissedMap){
+  var btn = document.getElementById('agendaShowNotifsBtn');
+  if(!btn) return;
+  var count = dismissedMap ? Object.keys(dismissedMap).length : 0;
+  if(count > 0){
+    btn.classList.remove('hidden');
+    btn.title = count + ' notificação(ões) fechada(s) — toque para reabrir';
+  } else {
+    btn.classList.add('hidden');
+  }
+}
+
+function buildBdayNotifSubtitle(list){
+  return (list || []).map(function(item){
+    return getPatientDisplayName(item.patient) + ' (' + formatDateBR(item.dateIso).slice(0, 5) + ')';
+  }).join(', ');
+}
+
 function renderAgendaBirthdayNotification(){
   var todayIso = isoDate(new Date());
   var currentWeekBdays = getPatientBirthdaysInWeek(todayIso);
+  var currentWeekId = 'week:' + getBirthdayWeekStartIso(todayIso);
+  var dismissed = getDismissedBirthdayNotifs();
+
+  _lastRenderedBdayNotifs = {};
+
+  if(currentWeekBdays.length > 0){
+    _lastRenderedBdayNotifs[currentWeekId] = {
+      id: currentWeekId,
+      title: 'Aniversariante(s) desta semana',
+      subtitle: buildBdayNotifSubtitle(currentWeekBdays)
+    };
+  }
 
   var tabBadge = document.getElementById('agendaBirthdayTabBadge');
   if(tabBadge){
-    if(currentWeekBdays.length > 0){
+    if(currentWeekBdays.length > 0 && !dismissed[currentWeekId]){
       tabBadge.textContent = currentWeekBdays.length > 1 ? ('🎂 ' + currentWeekBdays.length) : '🎂';
       tabBadge.title = currentWeekBdays.length + ' aniversariante(s) nesta semana';
       tabBadge.classList.remove('hidden');
@@ -12087,16 +12278,21 @@ function renderAgendaBirthdayNotification(){
     }
   }
 
+  updateShowNotificationsButton(dismissed);
+
   var banner = document.getElementById('agendaBirthdayBanner');
   if(!banner) return;
 
   var blocks = [];
-  if(currentWeekBdays.length > 0){
+  if(currentWeekBdays.length > 0 && !dismissed[currentWeekId]){
     blocks.push(
       '<div class="bday-notif-card">' +
         '<div class="bday-notif-head">' +
           '<span>🔔 Notificação: Aniversariante(s) desta semana</span>' +
-          '<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#ffe4e6;color:#9f1239;">' + currentWeekBdays.length + '</span>' +
+          '<div style="display:flex;align-items:center;gap:6px;">' +
+            '<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#ffe4e6;color:#9f1239;">' + currentWeekBdays.length + '</span>' +
+            '<button type="button" class="bday-dismiss-btn" onclick="dismissBirthdayNotification(\''+currentWeekId+'\')" title="Fechar esta notificação" aria-label="Fechar notificação">&#10005;</button>' +
+          '</div>' +
         '</div>' +
         '<div class="bday-notif-list">' + currentWeekBdays.map(renderBirthdayNotifItemHtml).join('') + '</div>' +
       '</div>'
@@ -12104,36 +12300,68 @@ function renderAgendaBirthdayNotification(){
   }
 
   var selWeekBdays = [];
+  var selWeekId = '';
   if(agendaSelectedDay && parseInt(String(agendaSelectedDay).slice(0, 4), 10) >= MIN_BIRTHDAY_YEAR){
+    selWeekId = 'week:' + getBirthdayWeekStartIso(agendaSelectedDay);
     selWeekBdays = getPatientBirthdaysInWeek(agendaSelectedDay).filter(function(item){
       return !currentWeekBdays.some(function(cw){
         return cw.dateIso === item.dateIso && cw.patient && item.patient && cw.patient.id === item.patient.id;
       });
     });
+    if(selWeekBdays.length > 0 && selWeekId){
+      _lastRenderedBdayNotifs[selWeekId] = {
+        id: selWeekId,
+        title: 'Semana do aniversário (' + formatDateBR(agendaSelectedDay) + ')',
+        subtitle: buildBdayNotifSubtitle(selWeekBdays)
+      };
+    }
   }
-  if(selWeekBdays.length > 0){
+
+  if(selWeekBdays.length > 0 && selWeekId && !dismissed[selWeekId]){
     blocks.push(
       '<div class="bday-notif-card">' +
         '<div class="bday-notif-head">' +
           '<span>🔔 Notificação: Semana do aniversário (' + formatDateBR(agendaSelectedDay) + ')</span>' +
-          '<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#ffe4e6;color:#9f1239;">' + selWeekBdays.length + '</span>' +
+          '<div style="display:flex;align-items:center;gap:6px;">' +
+            '<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#ffe4e6;color:#9f1239;">' + selWeekBdays.length + '</span>' +
+            '<button type="button" class="bday-dismiss-btn" onclick="dismissBirthdayNotification(\''+selWeekId+'\')" title="Fechar esta notificação" aria-label="Fechar notificação">&#10005;</button>' +
+          '</div>' +
         '</div>' +
         '<div class="bday-notif-list">' + selWeekBdays.map(renderBirthdayNotifItemHtml).join('') + '</div>' +
       '</div>'
     );
   } else if(!blocks.length && agendaMonth && agendaMonth.getFullYear() >= MIN_BIRTHDAY_YEAR){
-    var mMap = getPatientBirthdaysInMonth(agendaMonth.getFullYear(), agendaMonth.getMonth());
+    var mYear = agendaMonth.getFullYear();
+    var mMonth = agendaMonth.getMonth();
+    var mMap = getPatientBirthdaysInMonth(mYear, mMonth);
     var mDates = Object.keys(mMap).sort();
     if(mDates.length > 0){
+      var monthNotifId = 'month:' + mYear + '-' + pad(mMonth + 1);
       var totalMonthBdays = mDates.reduce(function(sum, k){ return sum + mMap[k].length; }, 0);
-      blocks.push(
-        '<div class="bday-notif-card" style="padding:9px 13px;">' +
-          '<div class="bday-notif-head" style="margin-bottom:0;">' +
-            '<span style="font-size:12px;">🎂 ' + totalMonthBdays + ' aniversário(s) neste mês — toque em um dia marcado com 🎂 para abrir a notificação da semana</span>' +
-            '<button type="button" class="btn small ghost" style="width:auto;padding:4px 9px;font-size:11px;border-color:#fda4af;color:#9f1239;background:#fff;" onclick="selectAgendaDay(\''+mDates[0]+'\')">Ver próximo (' + formatDateBR(mDates[0]).slice(0, 5) + ')</button>' +
-          '</div>' +
-        '</div>'
-      );
+      var mNamesList = [];
+      mDates.forEach(function(dk){
+        mMap[dk].forEach(function(mp){
+          mNamesList.push(getPatientDisplayName(mp) + ' (' + formatDateBR(dk).slice(0, 5) + ')');
+        });
+      });
+      _lastRenderedBdayNotifs[monthNotifId] = {
+        id: monthNotifId,
+        title: monthLabelCap(agendaMonth) + ' (' + totalMonthBdays + ' aniversário' + (totalMonthBdays > 1 ? 's' : '') + ')',
+        subtitle: mNamesList.join(', ')
+      };
+      if(!dismissed[monthNotifId]){
+        blocks.push(
+          '<div class="bday-notif-card" style="padding:9px 13px;">' +
+            '<div class="bday-notif-head" style="margin-bottom:0;align-items:flex-start;">' +
+              '<span style="font-size:12px;flex:1;min-width:0;">🎂 ' + totalMonthBdays + ' aniversário(s) neste mês — toque em um dia marcado com 🎂 para abrir a notificação da semana</span>' +
+              '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
+                '<button type="button" class="btn small ghost" style="width:auto;padding:4px 9px;font-size:11px;border-color:#fda4af;color:#9f1239;background:#fff;" onclick="selectAgendaDay(\''+mDates[0]+'\')">Ver próximo (' + formatDateBR(mDates[0]).slice(0, 5) + ')</button>' +
+                '<button type="button" class="bday-dismiss-btn" onclick="dismissBirthdayNotification(\''+monthNotifId+'\')" title="Fechar esta notificação" aria-label="Fechar notificação">&#10005;</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>'
+        );
+      }
     }
   }
 
