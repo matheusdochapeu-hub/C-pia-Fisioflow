@@ -916,3 +916,48 @@ test('PIN fixo de 6 números e recuperação "Esqueci minha senha" via e-mail (v
   assert.equal(newPinLogin.success, true);
   assert.equal(newPinLogin.usuarioId, okReg.usuarioId);
 });
+
+test('getOrCreateUsersDriveFolder_ cria/usa subpasta FisioFlow dentro da pasta oficial DEFAULT_USERS_ROOT_FOLDER_ID (15KQib53SsZE-Se-MIfu1SmNSsIVZ8Q1J) quando acessível', () => {
+  const env = createMockAppsScriptEnv();
+  const { sandbox, driveFolders, driveFiles } = env;
+  const officialRootId = '15KQib53SsZE-Se-MIfu1SmNSsIVZ8Q1J';
+  const subFolderId = 'sub_fisioflow_oficial';
+  const subFolderObj = {
+    _id: subFolderId,
+    _name: 'FisioFlow - Planilhas de Usuários',
+    _trashed: false,
+    getId: () => subFolderId,
+    getName: () => 'FisioFlow - Planilhas de Usuários',
+    getUrl: () => 'https://drive.google.com/drive/folders/' + subFolderId,
+    isTrashed: () => false
+  };
+  driveFolders.set(subFolderId, subFolderObj);
+  driveFolders.set(officialRootId, {
+    _id: officialRootId,
+    _name: 'Pasta Central Drive',
+    _trashed: false,
+    getId: () => officialRootId,
+    getName: () => 'Pasta Central Drive',
+    getUrl: () => 'https://drive.google.com/drive/folders/' + officialRootId,
+    isTrashed: () => false,
+    getFoldersByName: () => ({ hasNext: () => false, next: () => null }),
+    createFolder: (name) => {
+      subFolderObj._name = name;
+      return subFolderObj;
+    }
+  });
+
+  const reg = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'register_user',
+        email: 'fisio.pasta@gmail.com',
+        pin: '123456',
+        nome: 'Dra. Fisio Pasta'
+      })
+    }
+  }).getContent());
+
+  assert.equal(reg.success, true);
+  assert.equal(driveFiles.get(reg.spreadsheetId)._folderId, subFolderId);
+});

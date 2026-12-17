@@ -271,6 +271,7 @@ function onOpen() {
     SpreadsheetApp.getUi()
       .createMenu('📊 Métricas & Admin')
       .addItem('🔄 Atualizar Aba _Metricas Agora', 'atualizarMetricasMatriz')
+      .addItem('📁 Organizar Planilhas na Pasta Oficial', 'organizarELimparPlanilhasFisioFlow')
       .addToUi();
   } catch (e) {}
 }
@@ -503,6 +504,7 @@ function hashAccessPin_(pin, salt) {
 var DRIVE_USERS_FOLDER_NAME = 'FisioFlow - Planilhas de Usuários';
 var DRIVE_ORPHANS_SUBFOLDER_NAME = '_Duplicadas_Revisar';
 var PROP_USERS_FOLDER_ID = 'FISIOFLOW_USERS_FOLDER_ID';
+var DEFAULT_USERS_ROOT_FOLDER_ID = '15KQib53SsZE-Se-MIfu1SmNSsIVZ8Q1J';
 
 function getActiveOrTargetSpreadsheet_() {
   if (_currentSS_) return _currentSS_;
@@ -514,12 +516,43 @@ function getActiveOrTargetSpreadsheet_() {
 }
 
 /**
- * Localiza ou cria automaticamente a pasta dedicada no Google Drive da conta executora
- * (matheusrodrigues1917@usp.br) onde todas as planilhas de usuários do FisioFlow são organizadas.
+ * Localiza ou cria automaticamente a pasta dedicada no Google Drive
+ * (priorizando uma subpasta dentro da pasta oficial DEFAULT_USERS_ROOT_FOLDER_ID quando acessível)
+ * onde todas as planilhas de usuários do FisioFlow são organizadas.
  */
 function getOrCreateUsersDriveFolder_() {
   var props = null;
   try { props = PropertiesService.getScriptProperties(); } catch(e){}
+
+  try {
+    if (DEFAULT_USERS_ROOT_FOLDER_ID) {
+      var rootFolder = DriveApp.getFolderById(DEFAULT_USERS_ROOT_FOLDER_ID);
+      if (rootFolder && !rootFolder.isTrashed()) {
+        if (typeof rootFolder.getFoldersByName === 'function') {
+          var subIt = rootFolder.getFoldersByName(DRIVE_USERS_FOLDER_NAME);
+          while (subIt && subIt.hasNext()) {
+            var subF = subIt.next();
+            if (subF && !subF.isTrashed()) {
+              if (props) {
+                try { props.setProperty(PROP_USERS_FOLDER_ID, subF.getId()); } catch(ePropSub){}
+              }
+              return subF;
+            }
+          }
+          if (typeof rootFolder.createFolder === 'function') {
+            var createdSub = rootFolder.createFolder(DRIVE_USERS_FOLDER_NAME);
+            if (createdSub && createdSub.getId) {
+              if (props) {
+                try { props.setProperty(PROP_USERS_FOLDER_ID, createdSub.getId()); } catch(ePropSub2){}
+              }
+              return createdSub;
+            }
+          }
+        }
+        return rootFolder;
+      }
+    }
+  } catch(eRoot) {}
 
   if (props) {
     var savedId = props.getProperty(PROP_USERS_FOLDER_ID);
@@ -686,6 +719,16 @@ function organizarELimparPlanilhasFisioFlow() {
     planilhasOrfasComDadosParaRevisar: movedDataOrphans
   };
   Logger.log('Resumo organização FisioFlow: ' + JSON.stringify(summary));
+  try {
+    SpreadsheetApp.getUi().alert(
+      '📁 Organização concluída!\n\n' +
+      '• Pasta: ' + summary.pastaOficial + '\n' +
+      '• Planilhas válidas movidas: ' + summary.planilhasValidasMovidas + '\n' +
+      '• Duplicadas em _Usuarios removidas: ' + summary.linhasDuplicadasRemovidasEmUsuarios + '\n' +
+      '• Órfãs vazias na lixeira: ' + summary.planilhasOrfasVaziasNaLixeira + '\n' +
+      '• Órfãs com dados em _Duplicadas_Revisar: ' + summary.planilhasOrfasComDadosParaRevisar
+    );
+  } catch (eUiOrg) {}
   return summary;
 }
 
