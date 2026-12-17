@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://accounts.google.com https://script.google.com https://script.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https:; frame-src 'self' https://accounts.google.com https://docs.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://docs.google.com;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>FisioFlow · Atendimentos, Prontuários & Gestão de Fisioterapia</title>
 <meta name="description" content="FisioFlow — Aplicativo PWA para gestão de atendimentos, prontuários CREFITO, evoluções clínicas e controle financeiro de fisioterapia.">
 <meta name="theme-color" content="#B5542E">
@@ -1583,6 +1585,87 @@
     color: var(--primary-deep);
     margin-bottom: 2px;
   }
+  .setup-install-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: linear-gradient(145deg, #FFFFFF, var(--primary-soft));
+    border: 1.5px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    padding: 10px 12px;
+    margin: 0 0 12px;
+    box-shadow: var(--shadow-soft);
+  }
+  .setup-install-ico {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    background: linear-gradient(145deg, var(--primary), var(--primary-deep));
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 3px 10px rgba(143, 63, 32, .22);
+  }
+  .setup-install-ico svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .setup-install-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .setup-install-title {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--primary-deep);
+    line-height: 1.25;
+  }
+  .setup-install-sub {
+    font-size: 11.2px;
+    color: var(--ink-soft);
+    line-height: 1.35;
+    margin-top: 2px;
+  }
+  .setup-install-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 13px;
+    border-radius: 999px;
+    border: none;
+    background: linear-gradient(145deg, var(--primary), var(--primary-deep));
+    color: #fff;
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    box-shadow: 0 3px 10px rgba(143, 63, 32, .25);
+    transition: transform .08s ease;
+  }
+  .setup-install-btn:active { transform: scale(.96); }
+  .setup-install-btn svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  @media (max-width: 390px) {
+    .setup-install-card { flex-wrap: wrap; }
+    .setup-install-btn { width: 100%; padding: 9px 14px; }
+  }
 
 </style>
 </head>
@@ -1599,9 +1682,24 @@
 
     <div class="stamp" style="margin:0 auto 14px;width:58px;height:58px;font-size:23px;border-radius:18px;">FF</div>
     <h1 id="setupTitle" style="text-align:center;font-size:23px;color:var(--primary-deep);margin-bottom:6px;">Bem-vindo ao FisioFlow!</h1>
-    <p id="setupIntro" style="text-align:center;color:var(--ink-soft);font-size:13.5px;line-height:1.45;margin:0 0 14px;">
+    <p id="setupIntro" style="text-align:center;color:var(--ink-soft);font-size:13.5px;line-height:1.45;margin:0 0 12px;">
       Organize sua agenda, prontuários e financeiro em menos de 1 minuto — 100% gratuito.
     </p>
+
+    <!-- Aviso com ícone e botão para baixar/instalar o app no celular -->
+    <div id="setupInstallBanner" class="setup-install-card" role="region" aria-label="Baixar aplicativo no celular">
+      <div class="setup-install-ico" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7"/><path d="M9.5 11.5L12 14l2.5-2.5"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
+      </div>
+      <div class="setup-install-text">
+        <div class="setup-install-title">Baixar app no celular</div>
+        <div class="setup-install-sub">Você pode instalar o <strong>Fisioflow</strong> na tela inicial do seu Android ou iPhone como aplicativo.</div>
+      </div>
+      <button type="button" id="setupInstallBtn" class="setup-install-btn" onclick="promptInstall()" title="Baixar e instalar o Fisioflow no celular">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>
+        <span>Baixar</span>
+      </button>
+    </div>
 
     <!-- Como funciona em 3 passos (visível apenas no primeiro acesso) -->
     <div id="setupHowItWorks" class="setup-steps-strip">
@@ -1753,6 +1851,15 @@
           </div>
         </details>
 
+        <div id="setupLgpdConsentBox" style="border:1px solid #bae6fd;background:#f0f9ff;border-radius:10px;padding:10px 12px;">
+          <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:11.5px;color:#075985;line-height:1.45;">
+            <input type="checkbox" id="setupLgpdConsent" style="width:16px;height:16px;margin-top:2px;flex-shrink:0;accent-color:var(--primary);">
+            <span>
+              Li e concordo com os <button type="button" onclick="event.preventDefault();openLgpdModal();" style="background:none;border:none;padding:0;color:#0284c7;font-weight:700;text-decoration:underline;cursor:pointer;font-size:inherit;">Termos de Privacidade &amp; LGPD</button> (Lei nº 13.709/2018) e confirmo a responsabilidade ética (COFFITO/CREFITO) pelos prontuários cadastrados.
+            </span>
+          </label>
+        </div>
+
         <div id="setupError" class="error-banner hidden" style="margin-top:2px;"></div>
 
         <div style="margin-top:2px;display:flex;flex-direction:column;gap:8px;">
@@ -1811,6 +1918,17 @@
       </div>
       <button class="btn ghost" style="width:100%;margin-top:10px;" onclick="document.getElementById('importFile').click()">&#11014; Restaurar de um backup (.json)</button>
       <input id="importFile" type="file" accept="application/json,.json" class="hidden" onchange="importBackup(event)">
+    </div>
+
+    <div id="lgpdSecurityBox" class="card hidden" style="margin-top:16px;border:1.5px solid #fecaca;background:#fffafa;">
+      <div style="font-weight:700;color:#991b1b;margin-bottom:4px;display:flex;align-items:center;gap:6px;">🔐 Segurança do Aparelho &amp; Direitos LGPD</div>
+      <p style="font-size:12px;color:#7f1d1d;line-height:1.5;margin:0 0 12px;">
+        Se estiver em um computador ou celular compartilhado, limpe os dados locais ao sair. Você também pode desvincular sua conta e apagar seus dados a qualquer momento (Art. 18 da LGPD).
+      </p>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button type="button" class="btn ghost" style="width:100%;border-color:#fca5a5;color:#991b1b;" onclick="logoutAndWipeLocalDevice()">🧹 Sair e Limpar Dados deste Aparelho</button>
+        <button type="button" class="btn ghost" style="width:100%;border-color:#dc2626;color:#dc2626;font-weight:700;" onclick="openDeleteAccountModal()">🗑️ Excluir Minha Conta &amp; Desvincular Planilha (LGPD)</button>
+      </div>
     </div>
 
   </div>
@@ -3218,7 +3336,7 @@ function voltarParaCadastroDoDemo(){
   document.getElementById('mainScreen').classList.add('hidden');
   document.getElementById('fab').classList.add('hidden');
 
-  ['setupTopBackBtn', 'setupCancelBtn', 'backupBox', 'diagBox', 'boxUserSpreadsheetLink', 'boxPinSecurity', 'setupAdvancedDetails'].forEach(function(elId){
+  ['setupTopBackBtn', 'setupCancelBtn', 'backupBox', 'diagBox', 'lgpdSecurityBox', 'boxUserSpreadsheetLink', 'boxPinSecurity', 'setupAdvancedDetails'].forEach(function(elId){
     var el = document.getElementById(elId);
     if(el) el.classList.add('hidden');
   });
@@ -3441,6 +3559,8 @@ function setSetupAuthMode(mode){
   if(optDetails) optDetails.classList.toggle('hidden', isLogin);
   var agendaNotice = document.getElementById('setupAgendaNotice');
   if(agendaNotice) agendaNotice.classList.toggle('hidden', isLogin);
+  var lgpdConsentBox = document.getElementById('setupLgpdConsentBox');
+  if(lgpdConsentBox) lgpdConsentBox.classList.toggle('hidden', isLogin);
   var howStrip = document.getElementById('setupHowItWorks');
   if(howStrip) howStrip.classList.toggle('hidden', isLogin);
 
@@ -3556,6 +3676,14 @@ async function conectarPrimeiroAcessoAutomatico(){
     return;
   }
 
+  var consentEl = document.getElementById('setupLgpdConsent');
+  if(!isLoginMode && consentEl && !consentEl.checked){
+    errEl.textContent = 'Confirme a ciência dos Termos de Privacidade & LGPD para criar sua conta.';
+    errEl.classList.remove('hidden');
+    consentEl.focus();
+    return;
+  }
+
   _registerInFlight = true;
   var btn = document.getElementById('btnSalvarSetup');
   var origText = btn ? btn.innerHTML : '';
@@ -3566,10 +3694,10 @@ async function conectarPrimeiroAcessoAutomatico(){
       : '⏳ Criando sua planilha privada e configurando o app...';
   }
 
-  // Gera ou recupera o ID único de usuário
+  // Gera ou recupera o ID único de usuário com entropia criptográfica
   var usuarioId = localStorage.getItem('ff_usuario_id');
   if(!usuarioId){
-    usuarioId = 'usr_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 7);
+    usuarioId = generateClientUsuarioId();
     try { localStorage.setItem('ff_usuario_id', usuarioId); } catch(e){}
   }
 
@@ -13812,6 +13940,10 @@ function openSettings(){
   document.getElementById('setupCancelBtn').classList.remove('hidden');
   document.getElementById('backupBox').classList.remove('hidden');
   document.getElementById('diagBox').classList.remove('hidden');
+  var lgpdSecBox = document.getElementById('lgpdSecurityBox');
+  if(lgpdSecBox) lgpdSecBox.classList.remove('hidden');
+  var lgpdConsentBox = document.getElementById('setupLgpdConsentBox');
+  if(lgpdConsentBox) lgpdConsentBox.classList.add('hidden');
 
   // Oculta elementos exclusivos do primeiro acesso e mostra campos de perfil completos
   ['setupHowItWorks', 'setupDemoHighlightCard', 'setupAuthModeTabs', 'setupAgendaNotice', 'setupDemoBtn'].forEach(function(elId){
@@ -13944,8 +14076,14 @@ async function runDiagnostico(){
   function p(msg){ out.textContent += msg + '\n'; }
 
   try{
-    p('1) Enviando requisição GET para: ' + scriptUrl());
-    var r = await fetch(scriptUrl(), { method: 'GET' });
+    var diagBase = scriptUrl();
+    var diagUid = getActiveUsuarioId();
+    var diagSep = diagBase.indexOf('?') > -1 ? '&' : '?';
+    var diagFetchUrl = diagUid
+      ? (diagBase + diagSep + 'usuarioId=' + encodeURIComponent(diagUid) + '&_t=' + Date.now())
+      : diagBase;
+    p('1) Enviando requisição GET autenticada para a sua planilha...');
+    var r = await fetch(diagFetchUrl, { method: 'GET', cache: 'no-store' });
     p('   Status HTTP: ' + r.status + ' ' + r.statusText);
     var d = await r.json();
     p('   Pacientes na planilha: ' + (d.pacientes || []).length);
@@ -14066,22 +14204,81 @@ if('serviceWorker' in navigator && location.protocol.indexOf('http') === 0){
   });
 }
 
+function isAppInstalledStandalone(){
+  try{
+    if(window.navigator && window.navigator.standalone === true) return true;
+    if(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+  }catch(e){}
+  return false;
+}
+
+function updateInstallBannerVisibility(){
+  var banner = document.getElementById('setupInstallBanner');
+  if(!banner) return;
+  if(isAppInstalledStandalone()){
+    banner.classList.add('hidden');
+  } else {
+    banner.classList.remove('hidden');
+  }
+}
+
 var deferredInstallPrompt = null;
 window.addEventListener('beforeinstallprompt', function(e){
   e.preventDefault();
   deferredInstallPrompt = e;
   var b = document.getElementById('installBtn');
   if(b) b.classList.remove('hidden');
+  updateInstallBannerVisibility();
 });
 window.addEventListener('appinstalled', function(){
   deferredInstallPrompt = null;
   var b = document.getElementById('installBtn');
   if(b) b.classList.add('hidden');
-  showToast('App instalado!', 'ok');
+  var banner = document.getElementById('setupInstallBanner');
+  if(banner) banner.classList.add('hidden');
+  showToast('Fisioflow instalado no seu celular!', 'ok');
 });
 
 function isIOS(){
   return /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
+}
+function openInstallInstructionsModal(){
+  var ios = isIOS();
+  var stepsHtml = ios
+    ? '<ol style="margin:8px 0 14px;padding-left:20px;font-size:13px;line-height:1.6;color:var(--ink);">' +
+        '<li>No <strong>Safari</strong>, toque no botão <strong>Compartilhar</strong> (quadrado com seta para cima na barra inferior).</li>' +
+        '<li>Role para baixo e toque em <strong>Adicionar à Tela de Início</strong>.</li>' +
+        '<li>Toque em <strong>Adicionar</strong> no canto superior direito.</li>' +
+      '</ol>'
+    : '<ol style="margin:8px 0 14px;padding-left:20px;font-size:13px;line-height:1.6;color:var(--ink);">' +
+        '<li><strong>No Android (Chrome):</strong> toque no menu <strong>&#8942;</strong> no canto superior direito e escolha <strong>Instalar aplicativo</strong> ou <strong>Adicionar à tela inicial</strong>.</li>' +
+        '<li><strong>No iPhone (Safari):</strong> toque em <strong>Compartilhar</strong> e depois em <strong>Adicionar à Tela de Início</strong>.</li>' +
+        '<li><strong>No computador:</strong> clique no ícone de instalação na barra de endereço do navegador.</li>' +
+      '</ol>';
+
+  var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
+    '<div class="modal">' +
+      '<div class="grabber"></div>' +
+      '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">' +
+        '<img src="icons/icon-192.png?v=63" alt="Fisioflow" style="width:42px;height:42px;border-radius:12px;box-shadow:var(--shadow-soft);">' +
+        '<div>' +
+          '<h2 style="font-size:18px;margin:0;">Baixar Fisioflow no celular</h2>' +
+          '<div style="font-size:12px;color:var(--ink-soft);">Funciona como app nativo, grátis e sem precisar de loja.</div>' +
+        '</div>' +
+      '</div>' +
+      stepsHtml +
+      '<div class="btn-row">' +
+        '<button type="button" class="btn primary" style="width:100%;" onclick="closeModal()">Entendi</button>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+  if(typeof openModal === 'function'){
+    openModal(html);
+  } else if(ios){
+    alert('Para instalar no iPhone:\n\n1. Toque no botão Compartilhar (quadrado com seta para cima).\n2. Escolha "Adicionar à Tela de Início".');
+  } else {
+    alert('Para instalar no celular: toque no menu do navegador (⋮) e em "Instalar aplicativo" ou "Adicionar à tela inicial".');
+  }
 }
 function promptInstall(){
   if(deferredInstallPrompt){
@@ -14091,14 +14288,11 @@ function promptInstall(){
     if(b) b.classList.add('hidden');
     return;
   }
-  if(isIOS()){
-    alert('Para instalar no iPhone:\n\n1. Toque no botão Compartilhar (quadrado com seta para cima).\n2. Escolha "Adicionar à Tela de Início".');
-  }else{
-    alert('Para instalar: toque no menu do navegador (⋮) e em "Instalar aplicativo" ou "Adicionar à tela inicial".');
-  }
+  openInstallInstructionsModal();
 }
 
 async function init(){
+  updateInstallBannerVisibility();
   try{
     config = JSON.parse(localStorage.getItem(CONFIG_KEY) || 'null');
     // Sanitização estrita: purga qualquer resíduo legado do app da Scarlet
@@ -14323,7 +14517,117 @@ var DEV_SESSION_KEY = 'fisioflow_dev_autenticado';
 
 var GOOGLE_CLIENT_ID_FIXO = "1006150921481-phsaf0s3j0ie65d69j3l1uth3b895148.apps.googleusercontent.com";
 var DEV_AUTHORIZED_EMAILS = ['matheusdochapeu@gmail.com', 'corredoresantifascistas@gmail.com'];
-var DEV_AUTHORIZED_PASSWORDS = ['admin', 'matheus', 'fisioflow2026', '123456', 'matheus2026'];
+var DEV_AUTHORIZED_HASHES = ['419b3554623f4329']; // hash FNV-64 da chave privada dev
+
+function generateClientUsuarioId(){
+  try {
+    if(typeof crypto !== 'undefined' && crypto && typeof crypto.getRandomValues === 'function'){
+      var bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      var hex = '';
+      for(var i = 0; i < bytes.length; i++){
+        hex += (bytes[i] < 16 ? '0' : '') + bytes[i].toString(16);
+      }
+      return 'usr_' + hex;
+    }
+  } catch(e){}
+  return 'usr_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 12);
+}
+
+function hashDevKeySync(val){
+  var s = 'ff_dev_v2:' + String(val || '').trim();
+  var h1 = 0x811c9dc5;
+  var h2 = 0x9e3779b9;
+  for(var i = 0; i < s.length; i++){
+    var ch = s.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= (ch + i);
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  return ('00000000' + h1.toString(16)).slice(-8) + ('00000000' + h2.toString(16)).slice(-8);
+}
+
+function logoutAndWipeLocalDevice(){
+  if(!confirm('Sair e limpar todos os dados em cache deste aparelho? Sua planilha no Google Drive permanecerá intacta.')) return;
+  try {
+    var keysToRemove = [];
+    for(var i = 0; i < localStorage.length; i++){
+      var k = localStorage.key(i);
+      if(k && (k.indexOf('ff_') === 0 || k.indexOf('fisioflow_') === 0 || k.indexOf('ft_') === 0)) keysToRemove.push(k);
+    }
+    keysToRemove.forEach(function(k){ localStorage.removeItem(k); });
+  } catch(e){}
+  try {
+    if(typeof caches !== 'undefined' && caches && caches.keys){
+      caches.keys().then(function(ks){ ks.forEach(function(k){ caches.delete(k); }); });
+    }
+  } catch(e){}
+  location.reload();
+}
+
+function openDeleteAccountModal(){
+  var hasPin = !!(config && config.hasPin);
+  var isDemo = (scriptUrl() === 'demo');
+  var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
+    '<div class="modal" style="max-width:460px;padding:20px;">' +
+      '<div class="grabber"></div>' +
+      '<h3 style="margin:0 0 8px;color:#991b1b;">🗑️ Excluir Conta &amp; Desvincular (LGPD)</h3>' +
+      '<p style="font-size:12.5px;color:var(--ink-soft);line-height:1.5;margin:0 0 12px;">' +
+        'Esta ação remove o vínculo da sua conta deste aplicativo e limpa todos os dados armazenados neste aparelho.' +
+      '</p>' +
+      (isDemo ? '' : (
+        '<label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;color:var(--ink);margin-bottom:12px;cursor:pointer;">' +
+          '<input type="checkbox" id="delTrashSheetCheck" style="width:16px;height:16px;margin-top:2px;">' +
+          '<span>Também mover minha planilha do Google Drive para a Lixeira</span>' +
+        '</label>' +
+        (hasPin ? (
+          '<div style="margin-bottom:12px;">' +
+            '<label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">Confirme seu PIN de Acesso *</label>' +
+            '<input id="delAccountPinInput" type="password" inputmode="numeric" maxlength="8" placeholder="Digite seu PIN">' +
+          '</div>'
+        ) : '')
+      )) +
+      '<div id="delAccountErr" class="error-banner hidden" style="margin-bottom:10px;"></div>' +
+      '<div class="btn-row">' +
+        '<button type="button" class="btn ghost" onclick="closeModal()">Cancelar</button>' +
+        '<button type="button" class="btn primary" id="btnConfirmDelAccount" style="background:#dc2626;" onclick="confirmDeleteAccount()">Confirmar Exclusão</button>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+  openModal(html);
+}
+
+async function confirmDeleteAccount(){
+  var errEl = document.getElementById('delAccountErr');
+  var btn = document.getElementById('btnConfirmDelAccount');
+  if(errEl) errEl.classList.add('hidden');
+  var isDemo = (scriptUrl() === 'demo');
+  if(!isDemo){
+    var pinInp = document.getElementById('delAccountPinInput');
+    var pinVal = pinInp ? pinInp.value.replace(/\D+/g, '') : '';
+    var trashSheet = !!(document.getElementById('delTrashSheetCheck') && document.getElementById('delTrashSheetCheck').checked);
+    if(config && config.hasPin && !/^\d{4,8}$/.test(pinVal)){
+      if(errEl){ errEl.textContent = 'Informe seu PIN atual (4 a 8 dígitos) para confirmar.'; errEl.classList.remove('hidden'); }
+      return;
+    }
+    if(btn){ btn.disabled = true; btn.textContent = 'Excluindo...'; }
+    try {
+      await postAction({
+        action: 'delete_account',
+        usuarioId: getActiveUsuarioId(),
+        pin: pinVal,
+        trashSpreadsheet: trashSheet
+      });
+    } catch(e){
+      if(btn){ btn.disabled = false; btn.textContent = 'Confirmar Exclusão'; }
+      if(errEl){ errEl.textContent = e.message || 'Não foi possível excluir a conta no servidor.'; errEl.classList.remove('hidden'); }
+      return;
+    }
+  }
+  try { localStorage.clear(); } catch(e){}
+  location.reload();
+}
 
 function obterGoogleClientId(){
   var salvo = (localStorage.getItem(OAUTH_CLIENT_ID_KEY) || '').trim().replace(/^["']|["']$/g, '');
@@ -14378,10 +14682,14 @@ function contabilizarAcesso(eventoNome){
 
 function verificarModoDev(){
   var params = new URLSearchParams(window.location.search);
-  var devParam = (params.get('dev') || '').trim().toLowerCase();
+  var devParam = (params.get('dev') || '').trim();
 
   if (devParam) {
-    if (DEV_AUTHORIZED_PASSWORDS.indexOf(devParam) > -1 || devParam === 'true') {
+    var computedHash = hashDevKeySync(devParam);
+    var authorized = (typeof DEV_AUTHORIZED_HASHES !== 'undefined' && Array.isArray(DEV_AUTHORIZED_HASHES))
+      ? DEV_AUTHORIZED_HASHES.indexOf(computedHash) > -1
+      : false;
+    if (authorized) {
       try {
         var u = new URL(window.location.href);
         u.searchParams.delete('dev');

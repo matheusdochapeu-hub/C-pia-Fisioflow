@@ -49,6 +49,106 @@ var _activeResolvedHasPin_ = false;
 var SHEET_USUARIOS = '_Usuarios';
 var USUARIOS_HEADERS = ['UsuarioId', 'Email', 'Nome', 'Documento', 'SpreadsheetId', 'SpreadsheetUrl', 'CriadoEm', 'UltimoAcesso', 'PinHash'];
 
+function sanitizeSpreadsheetCell_(val) {
+  if (typeof val !== 'string') return val;
+  if (/^[\t\r\n ]*[=@]/.test(val) || /^[\t\r\n ]*[+-][A-Za-z_(]/.test(val)) {
+    return "'" + val;
+  }
+  return val;
+}
+
+function sanitizeRowCells_(arr) {
+  return arr.map(function(v) { return sanitizeSpreadsheetCell_(v); });
+}
+
+function generateSecureUsuarioId_() {
+  try {
+    if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.getUuid === 'function') {
+      return 'usr_' + Utilities.getUuid().replace(/-/g, '');
+    }
+  } catch (eUuid) {}
+  return 'usr_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 10);
+}
+
+var PIN_MAX_ATTEMPTS = 5;
+var PIN_LOCKOUT_SECONDS = 900; // 15 minutos
+var _localPinAttemptFallback_ = {};
+
+function getPinAttemptCacheKey_(scopeKey) {
+  var clean = String(scopeKey || '').trim().toLowerCase();
+  if (!clean) return '';
+  try {
+    if (typeof Utilities !== 'undefined' && Utilities && typeof Utilities.computeDigest === 'function') {
+      var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'pin_lock:' + clean, Utilities.Charset.UTF_8);
+      var hex = '';
+      for (var i = 0; i < digest.length; i++) {
+        var b = digest[i] < 0 ? digest[i] + 256 : digest[i];
+        var h = b.toString(16);
+        hex += (h.length === 1 ? '0' : '') + h;
+      }
+      return 'pin_fail_' + hex.substring(0, 32);
+    }
+  } catch (e) {}
+  return 'pin_fail_' + clean.replace(/[^a-z0-9_@.-]/g, '_').substring(0, 48);
+}
+
+function readPinFailCount_(cacheKey) {
+  if (!cacheKey) return 0;
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      var c = CacheService.getScriptCache();
+      if (c) {
+        var raw = c.get(cacheKey);
+        return raw ? (parseInt(raw, 10) || 0) : 0;
+      }
+    }
+  } catch (e) {}
+  var rec = _localPinAttemptFallback_[cacheKey];
+  if (rec && rec.expires > Date.now()) return rec.count || 0;
+  return 0;
+}
+
+function writePinFailCount_(cacheKey, count) {
+  if (!cacheKey) return;
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService && typeof CacheService.getScriptCache === 'function') {
+      var c = CacheService.getScriptCache();
+      if (c) {
+        if (count <= 0) c.remove(cacheKey);
+        else c.put(cacheKey, String(count), PIN_LOCKOUT_SECONDS);
+        return;
+      }
+    }
+  } catch (e) {}
+  if (count <= 0) {
+    delete _localPinAttemptFallback_[cacheKey];
+  } else {
+    _localPinAttemptFallback_[cacheKey] = { count: count, expires: Date.now() + PIN_LOCKOUT_SECONDS * 1000 };
+  }
+}
+
+function assertPinNotLocked_(scopeKey) {
+  var key = getPinAttemptCacheKey_(scopeKey);
+  if (!key) return;
+  if (readPinFailCount_(key) >= PIN_MAX_ATTEMPTS) {
+    throw new Error('PIN_LOCKED:Muitas tentativas incorretas de PIN. Por segurança, aguarde 15 minutos antes de tentar novamente.');
+  }
+}
+
+function recordPinFailure_(scopeKey) {
+  var key = getPinAttemptCacheKey_(scopeKey);
+  if (!key) return 0;
+  var next = readPinFailCount_(key) + 1;
+  writePinFailCount_(key, next);
+  return next;
+}
+
+function resetPinFailures_(scopeKey) {
+  var key = getPinAttemptCacheKey_(scopeKey);
+  if (!key) return;
+  writePinFailCount_(key, 0);
+}
+
 function normalizeAccessPin_(pin) {
   return String(pin === undefined || pin === null ? '' : pin).replace(/\s+/g, '');
 }
@@ -284,13 +384,10 @@ function resolveSpreadsheet_(usuarioId, meta, options) {
   var rawUid = String(usuarioId || '').trim();
   var normalizedId = rawUid.toLowerCase();
 
-  // Em requisições sem allowEmailLookup, recusa tentativa de usar e-mail no lugar de usuarioId (anti-IDOR)
+  // Em requisições sem allowEmailLookup, recusa tentativa sem token opaco usuarioId (anti-IDOR e sem fallback para masterSs)
   if (!allowEmailLookup) {
-    if (!normalizedId && email) {
+    if (!normalizedId) {
       return null;
-    }
-    if (!normalizedId && !email) {
-      return masterSs;
     }
   } else {
     if (normalizedId.indexOf('@') > -1 && !email) {
@@ -300,7 +397,7 @@ function resolveSpreadsheet_(usuarioId, meta, options) {
       normalizedId = email;
     }
     if (!normalizedId && !email) {
-      return masterSs;
+      return null;
     }
   }
 
@@ -352,14 +449,21 @@ function resolveSpreadsheet_(usuarioId, meta, options) {
   }
 
   if (foundRowIdx > 0) {
-    // Se encontrou pelo e-mail (novo dispositivo) e a conta tem PIN configurado, exige validação do PIN
+    // Se encontrou pelo e-mail (novo dispositivo) e a conta tem PIN configurado, exige validação do PIN com rate-limit
     if (allowEmailLookup && !matchedByExactUid && foundPinHash) {
+      var lockScope = email || foundRowUid;
+      assertPinNotLocked_(lockScope);
       if (!rawPin) {
         throw new Error('PIN_REQUIRED:Esta conta é protegida por PIN. Informe seu PIN de acesso para sincronizar este dispositivo.');
       }
       if (hashAccessPin_(rawPin, foundRowUid) !== foundPinHash) {
+        var failTotal = recordPinFailure_(lockScope);
+        if (failTotal >= PIN_MAX_ATTEMPTS) {
+          throw new Error('PIN_LOCKED:Muitas tentativas incorretas de PIN. Por segurança, aguarde 15 minutos antes de tentar novamente.');
+        }
         throw new Error('PIN_INVALID:PIN incorreto. Verifique o PIN da sua conta e tente novamente.');
       }
+      resetPinFailures_(lockScope);
     }
 
     // Se é uma conta legada ainda sem PIN e o usuário informou um PIN válido no login, ativa a proteção agora
@@ -421,7 +525,7 @@ function resolveSpreadsheet_(usuarioId, meta, options) {
     return null;
   }
 
-  var actualId = _activeResolvedUserId_ || (rawUid && rawUid.indexOf('@') === -1 ? rawUid : ('usr_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 7)));
+  var actualId = _activeResolvedUserId_ || (rawUid && rawUid.indexOf('@') === -1 ? rawUid : generateSecureUsuarioId_());
   var newPinHash = foundPinHash || '';
   if (rawPin && !newPinHash) {
     if (!isValidAccessPin_(rawPin)) {
@@ -684,7 +788,7 @@ function updateRowObjectById_(sheet, id, fieldsObj) {
         if (fieldsObj.hasOwnProperty(key)) {
           var colIdx = colMap[key];
           if (colIdx !== undefined && colIdx >= 0) {
-            data[i][colIdx] = fieldsObj[key];
+            data[i][colIdx] = sanitizeSpreadsheetCell_(fieldsObj[key]);
             changed = true;
           }
         }
@@ -724,7 +828,7 @@ function updateRowsObjectByIds_(sheet, ids, fieldsObj) {
       if (fieldsObj.hasOwnProperty(key)) {
         var colIdx = colMap[key];
         if (colIdx !== undefined && colIdx >= 0) {
-          data[i][colIdx] = fieldsObj[key];
+          data[i][colIdx] = sanitizeSpreadsheetCell_(fieldsObj[key]);
           changed = true;
         }
       }
@@ -1482,12 +1586,17 @@ function doPost(e) {
         if (String(pinRows[pi][0] || '').trim().toLowerCase() === targetUidLow) {
           var savedHash = String(pinRows[pi][8] || '').trim();
           var canonicalUid = String(pinRows[pi][0] || '').trim();
-          if (savedHash && (!currentPin || hashAccessPin_(currentPin, canonicalUid) !== savedHash)) {
-            result.success = false;
-            result.requiresPin = true;
-            result.error = 'PIN atual incorreto. Informe o PIN atual para alterá-lo.';
-            return ContentService.createTextOutput(JSON.stringify(result))
-              .setMimeType(ContentService.MimeType.JSON);
+          if (savedHash) {
+            assertPinNotLocked_(canonicalUid);
+            if (!currentPin || hashAccessPin_(currentPin, canonicalUid) !== savedHash) {
+              recordPinFailure_(canonicalUid);
+              result.success = false;
+              result.requiresPin = true;
+              result.error = 'PIN atual incorreto. Informe o PIN atual para alterá-lo.';
+              return ContentService.createTextOutput(JSON.stringify(result))
+                .setMimeType(ContentService.MimeType.JSON);
+            }
+            resetPinFailures_(canonicalUid);
           }
           uSheetPin.getRange(pi + 1, 9).setValue(hashAccessPin_(newPin, canonicalUid));
           try { SpreadsheetApp.flush(); } catch(ePinFlush){}
@@ -1503,6 +1612,65 @@ function doPost(e) {
       }
       result.hasPin = true;
       result.message = 'PIN de acesso salvo com sucesso!';
+      return ContentService.createTextOutput(JSON.stringify(result))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    /* ---------- Exclusão de Conta e Desvinculação (LGPD Art. 18) ---------- */
+    if (body.action === 'delete_account') {
+      var delPin = normalizeAccessPin_(body.pin || body.currentPin);
+      var masterForDel = SpreadsheetApp.getActiveSpreadsheet();
+      var uSheetDel = masterForDel && masterForDel.getSheetByName(SHEET_USUARIOS);
+      if (!uSheetDel) {
+        result.success = false;
+        result.error = 'Registro da conta não localizado.';
+        return ContentService.createTextOutput(JSON.stringify(result))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      ensureHeaders_(uSheetDel, USUARIOS_HEADERS);
+      var delRows = uSheetDel.getDataRange().getValues();
+      var targetDelUidLow = String(_activeResolvedUserId_ || usuarioId || '').trim().toLowerCase();
+      var delRowIdx = -1;
+      var delSheetId = '';
+      for (var di = 1; di < delRows.length; di++) {
+        if (String(delRows[di][0] || '').trim().toLowerCase() === targetDelUidLow) {
+          var delCanonicalUid = String(delRows[di][0] || '').trim();
+          var delSavedHash = String(delRows[di][8] || '').trim();
+          if (delSavedHash) {
+            assertPinNotLocked_(delCanonicalUid);
+            if (!delPin || hashAccessPin_(delPin, delCanonicalUid) !== delSavedHash) {
+              recordPinFailure_(delCanonicalUid);
+              result.success = false;
+              result.requiresPin = true;
+              result.error = 'PIN incorreto. Confirme seu PIN atual para excluir a conta.';
+              return ContentService.createTextOutput(JSON.stringify(result))
+                .setMimeType(ContentService.MimeType.JSON);
+            }
+            resetPinFailures_(delCanonicalUid);
+          }
+          delRowIdx = di + 1;
+          delSheetId = String(delRows[di][4] || '').trim();
+          break;
+        }
+      }
+      if (delRowIdx === -1) {
+        result.success = false;
+        result.error = 'Conta não localizada para exclusão.';
+        return ContentService.createTextOutput(JSON.stringify(result))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      var trashedOk = false;
+      if (body.trashSpreadsheet === true && delSheetId) {
+        try {
+          DriveApp.getFileById(delSheetId).setTrashed(true);
+          trashedOk = true;
+        } catch (eTrash) {}
+      }
+      uSheetDel.deleteRow(delRowIdx);
+      try { SpreadsheetApp.flush(); } catch (eDelFlush) {}
+      result.deleted = true;
+      result.spreadsheetTrashed = trashedOk;
+      result.message = 'Conta desvinculada com sucesso conforme LGPD.';
       return ContentService.createTextOutput(JSON.stringify(result))
         .setMimeType(ContentService.MimeType.JSON);
     }
@@ -1579,7 +1747,7 @@ function doPost(e) {
         result.error = 'Nome de paciente inválido: não é permitido cadastrar exercícios como pacientes.';
         return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
       }
-      getPacSheet_().appendRow([
+      getPacSheet_().appendRow(sanitizeRowCells_([
         body.id,
         body.nome,
         body.telefone || '',
@@ -1608,7 +1776,7 @@ function doPost(e) {
         body.valorAnteriorAte || '',
         body.responsavelPagamento || '',
         body.responsavelCpf || ''
-      ]);
+      ]));
 
     } else if (body.action === 'update_patient') {
       if (body.item && typeof body.item === 'object') {
@@ -1887,7 +2055,7 @@ function doPost(e) {
 
     /* ---------- Evoluções Clínicas ---------- */
     } else if (body.action === 'create_evolution') {
-      getEvoSheet_().appendRow([
+      getEvoSheet_().appendRow(sanitizeRowCells_([
         body.id,
         body.pacienteId || '',
         body.pacienteNome || '',
@@ -1900,7 +2068,7 @@ function doPost(e) {
         new Date().toISOString(),
         body.spo2 || '',
         body.observacoes || ''
-      ]);
+      ]));
 
     } else if (body.action === 'update_evolution') {
       var sEvo = getEvoSheet_();
@@ -1944,7 +2112,7 @@ function doPost(e) {
           result.duplicateOf = existingSessionId;
           result.entryId = existingSessionId;
         } else {
-          sAtendCreate.appendRow([
+          sAtendCreate.appendRow(sanitizeRowCells_([
             body.id,
             body.nome,
             body.data,
@@ -1955,7 +2123,7 @@ function doPost(e) {
             body.lat || '',
             body.lng || '',
             new Date().toISOString()
-          ]);
+          ]));
           result.entryId = body.id;
         }
       }
@@ -2074,7 +2242,11 @@ function doPost(e) {
   } catch (err) {
     result.success = false;
     var errMsg = (err && err.message) ? String(err.message) : String(err);
-    if (errMsg.indexOf('PIN_REQUIRED:') === 0 || errMsg.indexOf('PIN_INVALID:') === 0) {
+    if (errMsg.indexOf('PIN_LOCKED:') === 0) {
+      result.requiresPin = true;
+      result.locked = true;
+      result.error = errMsg.replace(/^PIN_LOCKED:/, '');
+    } else if (errMsg.indexOf('PIN_REQUIRED:') === 0 || errMsg.indexOf('PIN_INVALID:') === 0) {
       result.requiresPin = true;
       result.error = errMsg.replace(/^PIN_(?:REQUIRED|INVALID):/, '');
     } else {

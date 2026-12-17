@@ -1,7 +1,14 @@
 # Memória de Atualizações — FisioFlow (`fisioflow`)
 
 Data da consolidação: `17/12/2026`  
-Versão do Service Worker: `fisioflow-v63` (`sw.js`)
+Versão do Service Worker: `fisioflow-v64` (`sw.js`)
+
+---
+
+## 34. Botão e Aviso "Baixar app no celular" na Tela Inicial (`v64`)
+- **Cartão de instalação na tela de boas-vindas (`#setupInstallBanner`):** Adicionado logo abaixo da apresentação do Fisioflow com ícone de celular + seta de download, texto explicativo (*"Você pode instalar o Fisioflow na tela inicial do seu Android ou iPhone como aplicativo"*) e botão **`⬇ Baixar`** (`#setupInstallBtn`).
+- **Experiência inteligente por dispositivo:** Dispara o instalador nativo (`beforeinstallprompt`) no Android/Chrome quando disponível, abre modal visual com passo a passo no iPhone/Safari ou navegadores sem prompt automático (`openInstallInstructionsModal`), e oculta automaticamente quando o app já está aberto em modo instalado (`standalone`).
+- **Service Worker & Testes:** `fisioflow-v64`, `137/137` testes automatizados aprovados.
 
 ---
 

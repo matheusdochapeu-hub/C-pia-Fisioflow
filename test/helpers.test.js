@@ -666,42 +666,54 @@ describe('Dev Mode Isolation & Stealth for Regular Users', () => {
     assert.equal(html.includes('handleDevSecretTap'), false);
   });
 
-  test('verificarModoDev opens dev modal ONLY when specific secret parameter is present', () => {
+  test('verificarModoDev opens dev modal ONLY when specific secret parameter hash matches', () => {
     let openedWithParam = false;
     let openedWithoutParam = false;
     let openedWithWrongParam = false;
+    let openedWithWeakAdmin = false;
 
-    const DEV_AUTHORIZED_PASSWORDS = ['admin', 'matheus', 'fisioflow2026', '123456', 'matheus2026'];
+    const hashDevKeySync = extractFnWithScope('hashDevKeySync', {});
+    const DEV_AUTHORIZED_HASHES = ['419b3554623f4329'];
 
-    // 1. Regular user visiting without ?dev
     const verifyRegular = extractFnWithScope('verificarModoDev', {
       window: { location: { search: '', href: 'https://site.com/atendimentos.html' }, history: { replaceState() {} } },
       document: { title: 'FisioFlow' },
-      DEV_AUTHORIZED_PASSWORDS,
+      DEV_AUTHORIZED_HASHES,
+      hashDevKeySync,
       openDevModal: () => { openedWithoutParam = true; }
     });
     verifyRegular();
     assert.equal(openedWithoutParam, false, 'Regular user must not trigger dev modal');
 
-    // 2. Regular user with random query param
     const verifyWrong = extractFnWithScope('verificarModoDev', {
-      window: { location: { search: '?dev=other', href: 'https://site.com/atendimentos.html?dev=other' }, history: { replaceState() {} } },
+      window: { location: { search: '?dev=true', href: 'https://site.com/atendimentos.html?dev=true' }, history: { replaceState() {} } },
       document: { title: 'FisioFlow' },
-      DEV_AUTHORIZED_PASSWORDS,
+      DEV_AUTHORIZED_HASHES,
+      hashDevKeySync,
       openDevModal: () => { openedWithWrongParam = true; }
     });
     verifyWrong();
-    assert.equal(openedWithWrongParam, false, 'Invalid dev param must not trigger dev modal');
+    assert.equal(openedWithWrongParam, false, 'dev=true must not trigger dev modal');
 
-    // 3. Developer visiting with authorized specific link (?dev=admin)
-    const verifyDev = extractFnWithScope('verificarModoDev', {
+    const verifyWeakAdmin = extractFnWithScope('verificarModoDev', {
       window: { location: { search: '?dev=admin', href: 'https://site.com/atendimentos.html?dev=admin' }, history: { replaceState() {} } },
       document: { title: 'FisioFlow' },
-      DEV_AUTHORIZED_PASSWORDS,
+      DEV_AUTHORIZED_HASHES,
+      hashDevKeySync,
+      openDevModal: () => { openedWithWeakAdmin = true; }
+    });
+    verifyWeakAdmin();
+    assert.equal(openedWithWeakAdmin, false, 'Weak dev=admin must not trigger dev modal');
+
+    const verifyDev = extractFnWithScope('verificarModoDev', {
+      window: { location: { search: '?dev=fisioflow2026', href: 'https://site.com/atendimentos.html?dev=fisioflow2026' }, history: { replaceState() {} } },
+      document: { title: 'FisioFlow' },
+      DEV_AUTHORIZED_HASHES,
+      hashDevKeySync,
       openDevModal: () => { openedWithParam = true; }
     });
     verifyDev();
-    assert.equal(openedWithParam, true, 'Authorized link must trigger dev modal');
+    assert.equal(openedWithParam, true, 'Authorized dev key must trigger dev modal');
   });
 });
 
@@ -2083,5 +2095,12 @@ describe('Ícones PWA e Logo Fisioflow sem cantos pretos (v63)', () => {
     assert.equal(manifest.background_color, '#FBF3EC');
     assert.equal(manifest.theme_color, '#B5542E');
     assert.ok(html.includes('icons/icon-512.png?v=63'), 'apple-touch-icon usa 512px atualizado');
+  });
+
+  test('tela inicial exibe cartão com ícone e botão para baixar o app no celular (v64)', () => {
+    assert.ok(html.includes('id="setupInstallBanner"'), 'cartão de instalação no celular presente na tela inicial');
+    assert.ok(html.includes('id="setupInstallBtn"'), 'botão Baixar presente no cartão de instalação');
+    assert.ok(html.includes('Baixar app no celular'), 'título claro informando que pode baixar no celular');
+    assert.ok(html.includes('function openInstallInstructionsModal()'), 'modal amigável de instruções Android/iOS presente');
   });
 });
