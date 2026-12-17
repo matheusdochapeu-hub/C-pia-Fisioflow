@@ -147,6 +147,38 @@
   }
   .main-tab .tab-ic{width:14px;height:14px;flex-shrink:0;}
   .main-tab span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .tab-bday-badge{
+    display:inline-flex;align-items:center;justify-content:center;
+    font-size:11px;line-height:1;padding:2px 4px;border-radius:999px;
+    background:#fce7f3;color:#be185d;border:1px solid #f9a8d4;flex-shrink:0;
+  }
+  .bday-notif-card{
+    background:linear-gradient(135deg,#fff1f2 0%,#fffbeb 100%);
+    border:1.5px solid #fda4af;border-left:4px solid #e11d48;
+    border-radius:var(--radius-sm);padding:12px 14px;margin-bottom:12px;
+    box-shadow:var(--shadow-soft);
+  }
+  .bday-notif-head{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+    font-size:13px;font-weight:800;color:#9f1239;margin-bottom:8px;
+  }
+  .bday-notif-list{display:flex;flex-direction:column;gap:6px;}
+  .bday-notif-item{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+    background:rgba(255,255,255,0.88);border:1px solid #fecdd3;border-radius:var(--radius-xs);
+    padding:7px 10px;font-size:12.5px;color:var(--ink);
+  }
+  .bday-day-card{
+    background:linear-gradient(135deg,#fdf2f8 0%,#fff1f2 100%);
+    border:1.5px solid #f472b6;border-left:4px solid #db2777;
+    border-radius:var(--radius-sm);padding:11px 13px;margin-bottom:10px;
+    display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  }
+  .bday-wa-btn{
+    display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:999px;
+    background:#dcfce7;color:#166534;border:1px solid #86efac;font-size:11px;font-weight:700;
+    text-decoration:none;cursor:pointer;white-space:nowrap;
+  }
 
   .card{
     background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
@@ -2155,6 +2187,7 @@
       <button id="tabBtnAgenda" class="main-tab active" onclick="switchMainTab('agenda')" role="tab" aria-selected="true">
         <svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
         <span>Agenda</span>
+        <span id="agendaBirthdayTabBadge" class="tab-bday-badge hidden" title="Aniversariante(s) nesta semana">🎂</span>
       </button>
       <button id="tabBtnPacientes" class="main-tab" onclick="switchMainTab('pacientes')" role="tab" aria-selected="false">
         <svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -2220,6 +2253,8 @@
           </div>
         </div>
       </details>
+
+      <div id="agendaBirthdayBanner"></div>
 
       <!-- Botão discreto para quando a agenda estiver conectada/testada -->
       <div id="gcalConnectedBar" style="display:none;justify-content:flex-end;align-items:center;margin-bottom:8px;">
@@ -4550,6 +4585,7 @@ async function loadData(opts){
         objetivos: r.Objetivos || meta.objetivos || '',
         arquivado: savedArch,
         foto: r.Foto || meta.foto || localStorage.getItem('ff_avatar_' + pid) || '',
+        birthdayEventId: r.BirthdayEventId || meta.birthdayEventId || '',
         criadoEm: r.CriadoEm || ''
       };
       // Atualiza a memória local com a verdade fresca da planilha
@@ -4609,6 +4645,7 @@ async function loadData(opts){
           objetivos: '',
           arquivado: 'Não',
           foto: '',
+          birthdayEventId: '',
           criadoEm: new Date().toISOString()
         });
       }
@@ -4727,6 +4764,7 @@ async function loadData(opts){
     renderEvolutionsTab();
     renderList();
     if(typeof renderFinanceiroTab === 'function') renderFinanceiroTab();
+    if(typeof maybeAutoSyncBirthdays === 'function') maybeAutoSyncBirthdays();
   }catch(e){
     if(!silent) showError('Não foi possível carregar os dados da planilha. Confira sua conexão ou o link configurado.');
   }
@@ -5103,7 +5141,8 @@ function saveLocalPatientMeta(p){
       diagFuncional: p.diagFuncional || '',
       objetivos: p.objetivos || '',
       arquivado: p.arquivado || 'Não',
-      foto: p.foto || ''
+      foto: p.foto || '',
+      birthdayEventId: p.birthdayEventId || ''
     }));
   }catch(e){}
 }
@@ -5297,6 +5336,7 @@ async function toggleArchivePatient(id){
 
   renderPatientsTab();
   populatePatientFilter();
+  renderAgendaTab();
   renderList();
   showToast(isArchived ? 'Paciente desarquivado e reativado!' : 'Paciente movido para Pacientes Arquivados.', 'ok');
 
@@ -5310,7 +5350,12 @@ async function toggleArchivePatient(id){
   }
 
   try{
-    await postAction({ action: 'update_patient', id: id, arquivado: newStatus });
+    var resArch = await postAction({ action: 'update_patient', id: id, arquivado: newStatus, calendarId: getUserCalendarId() });
+    if(resArch && resArch.birthdayEventId !== undefined){
+      p.birthdayEventId = resArch.birthdayEventId || '';
+      saveLocalPatientMeta(p);
+      saveLocalPatients();
+    }
   }catch(err){
     // Mantém o arquivamento salvo localmente mesmo se a planilha ainda estiver com script legado
     console.warn('Aviso ao sincronizar arquivamento na planilha:', err);
@@ -5732,7 +5777,7 @@ async function submitPatientForm(existingId){
       showToast('Dados atualizados com sucesso.', 'ok');
 
       try{
-        await postAction({
+        var updPatRes = await postAction({
           action: 'update_patient',
           id: existingId,
           nome: nome,
@@ -5760,8 +5805,14 @@ async function submitPatientForm(existingId){
           diagFuncional: diagFuncional,
           objetivos: objetivos,
           arquivado: patients[idx].arquivado || 'Não',
-          foto: foto
+          foto: foto,
+          calendarId: getUserCalendarId()
         });
+        if(updPatRes && updPatRes.birthdayEventId !== undefined && patients[idx]){
+          patients[idx].birthdayEventId = updPatRes.birthdayEventId || '';
+          saveLocalPatientMeta(patients[idx]);
+          saveLocalPatients();
+        }
       }catch(err){
         console.warn('Aviso ao sincronizar atualização do paciente na planilha:', err);
       }
@@ -5792,6 +5843,7 @@ async function submitPatientForm(existingId){
       objetivos: objetivos,
       arquivado: 'Não',
       foto: foto,
+      birthdayEventId: '',
       criadoEm: new Date().toISOString()
     };
     if(nomeFantasia){
@@ -5814,7 +5866,12 @@ async function submitPatientForm(existingId){
     showToast('Paciente cadastrado com sucesso!', 'ok');
 
     try{
-      await postAction(Object.assign({ action: 'create_patient' }, newPatient));
+      var createPatRes = await postAction(Object.assign({ action: 'create_patient', calendarId: getUserCalendarId() }, newPatient));
+      if(createPatRes && createPatRes.birthdayEventId){
+        newPatient.birthdayEventId = createPatRes.birthdayEventId;
+        saveLocalPatientMeta(newPatient);
+        saveLocalPatients();
+      }
     }catch(err){
       console.warn('Aviso ao sincronizar paciente na planilha:', err);
       showToast('Paciente salvo no dispositivo! Sincronização remota pendente.', 'info');
@@ -5856,7 +5913,7 @@ async function deletePatient(id){
   showToast('Paciente excluído definitivamente.', 'ok');
 
   try{
-    await postAction({ action: 'delete_patient', id: id });
+    await postAction({ action: 'delete_patient', id: id, calendarId: getUserCalendarId() });
   }catch(err){
     patients.splice(idx, 0, removed);
     saveLocalPatientMeta(removed);
@@ -9985,6 +10042,7 @@ function renderWorkCalendar(){
   var byDay = {};
   var schedByDay = {};
   var vacByDay = {};
+  var bdaysByDay = (y >= MIN_BIRTHDAY_YEAR && typeof getPatientBirthdaysInMonth === 'function') ? getPatientBirthdaysInMonth(y, m) : {};
   entries.forEach(function(e){
     if(isDuplicateEntry(e)) return;
     var d = new Date(e.data+'T00:00:00');
@@ -10020,30 +10078,39 @@ function renderWorkCalendar(){
 
   for(var i=0; i<firstDow; i++) html += '<div></div>';
   for(var dia=1; dia<=daysInMonth; dia++){
+    var dayIso = y + '-' + pad(m + 1) + '-' + pad(dia);
     var dayEntries = byDay[dia] || [];
     var dayScheds = schedByDay[dia] || [];
     var dayVac = vacByDay[dia];
+    var dayBdays = bdaysByDay[dayIso] || [];
     var work = dayEntries.length > 0;
     var hasSched = dayScheds.length > 0;
-    var interactive = work || hasSched || !!dayVac;
-    var dayIso = y + '-' + pad(m + 1) + '-' + pad(dia);
+    var hasBday = dayBdays.length > 0;
+    var interactive = work || hasSched || !!dayVac || hasBday;
     var isSelected = calSelectedDay === dayIso;
     var isToday = today.getFullYear()===y && today.getMonth()===m && today.getDate()===dia;
-    var bg = isSelected ? (dayVac && !work ? '#d97706' : 'var(--primary)') : (work ? 'var(--primary-soft)' : (hasSched ? '#FDF6EC' : (dayVac ? '#fffbeb' : 'var(--bg)')));
-    var col = isSelected ? '#fff' : (work ? 'var(--primary-deep)' : (hasSched ? 'var(--accent-ink)' : (dayVac ? '#b45309' : 'var(--ink-soft)')));
-    var border = isSelected ? '1px solid var(--primary-deep)' : (dayVac && !work ? '1px dashed #f59e0b' : (hasSched && !work ? '1px dashed var(--accent)' : (isToday ? '1px solid var(--primary)' : '1px solid var(--line)')));
+    var bg = isSelected ? (dayVac && !work ? '#d97706' : 'var(--primary)') : (work ? 'var(--primary-soft)' : (hasSched ? '#FDF6EC' : (dayVac ? '#fffbeb' : (hasBday ? '#fdf2f8' : 'var(--bg)'))));
+    var col = isSelected ? '#fff' : (work ? 'var(--primary-deep)' : (hasSched ? 'var(--accent-ink)' : (dayVac ? '#b45309' : (hasBday ? '#be185d' : 'var(--ink-soft)'))));
+    var border = isSelected ? '1px solid var(--primary-deep)' : (dayVac && !work ? '1px dashed #f59e0b' : (hasSched && !work ? '1px dashed var(--accent)' : (hasBday && !work && !hasSched ? '1px solid #f472b6' : (isToday ? '1px solid var(--primary)' : '1px solid var(--line)'))));
     var cursor = interactive ? 'cursor:pointer;' : '';
-    var clickAttr = interactive ? ' onclick="toggleCalDay(\''+dayIso+'\')" title="'+(dayVac ? escapeHtml(dayVac.pacienteNome || 'Ausência') : 'Ver sessões deste dia')+'"' : '';
+    var tipParts = [];
+    if(dayVac) tipParts.push(dayVac.pacienteNome || 'Ausência');
+    if(hasBday) tipParts.push('🎂 Aniversário: ' + dayBdays.map(function(bp){ return getPatientDisplayName(bp); }).join(', '));
+    if(work || hasSched) tipParts.push('Ver sessões deste dia');
+    var clickAttr = interactive ? ' onclick="toggleCalDay(\''+dayIso+'\')" title="'+escapeHtml(tipParts.join(' · ') || 'Ver detalhes')+'"' : '';
 
+    var bdayMark = hasBday ? ' 🎂' : '';
     var subIndicator = '';
-    if(dayVac && !work && !hasSched){
-      subIndicator = '<br><span style="font-size:9px;">🏖️</span>';
+    if(hasBday && !work && !hasSched && !dayVac){
+      subIndicator = '<br><span style="font-size:9px;">🎂</span>';
+    } else if(dayVac && !work && !hasSched){
+      subIndicator = '<br><span style="font-size:9px;">🏖️' + bdayMark + '</span>';
     } else if(work && hasSched){
-      subIndicator = '<br><span style="font-size:8.5px;">&#10003;'+dayEntries.length+' &#128197;'+dayScheds.length+(dayVac ? ' 🏖️' : '')+'</span>';
+      subIndicator = '<br><span style="font-size:8.5px;">&#10003;'+dayEntries.length+' &#128197;'+dayScheds.length+(dayVac ? ' 🏖️' : '')+bdayMark+'</span>';
     } else if(work){
-      subIndicator = '<br><span style="font-size:9px;">&#10003;'+(dayEntries.length > 1 ? ' '+dayEntries.length : '')+(dayVac ? ' 🏖️' : '')+'</span>';
+      subIndicator = '<br><span style="font-size:9px;">&#10003;'+(dayEntries.length > 1 ? ' '+dayEntries.length : '')+(dayVac ? ' 🏖️' : '')+bdayMark+'</span>';
     } else if(hasSched){
-      subIndicator = '<br><span style="font-size:9px;">&#128197;'+(dayScheds.length > 1 ? ' '+dayScheds.length : '')+(dayVac ? ' 🏖️' : '')+'</span>';
+      subIndicator = '<br><span style="font-size:9px;">&#128197;'+(dayScheds.length > 1 ? ' '+dayScheds.length : '')+(dayVac ? ' 🏖️' : '')+bdayMark+'</span>';
     }
 
     html += '<div'+clickAttr+' style="'+cursor+'padding:6px 0;background:'+bg+';color:'+col+';border:'+border+';border-radius:var(--radius-xs);font-weight:'+(interactive?700:500)+';transition:all .12s ease;">' +
@@ -10069,8 +10136,13 @@ function renderWorkCalendar(){
   var selVac = schedules.find(function(sc){
     return sc.status !== 'Cancelado' && sc.data === calSelectedDay && (sc.pacienteId === '__BLOQUEIO__' || sc.status === 'Ausência' || sc.status === 'Férias' || sc.tipo === 'Bloqueio');
   });
+  var selCalYear = parseInt(String(calSelectedDay || '').slice(0, 4), 10) || 0;
+  var selCalMonth = (parseInt(String(calSelectedDay || '').slice(5, 7), 10) || 1) - 1;
+  var selBdays = (selCalYear >= MIN_BIRTHDAY_YEAR && typeof getPatientBirthdaysInMonth === 'function')
+    ? (getPatientBirthdaysInMonth(selCalYear, selCalMonth)[calSelectedDay] || [])
+    : [];
 
-  if(selEntries.length === 0 && selScheds.length === 0 && !selVac){
+  if(selEntries.length === 0 && selScheds.length === 0 && !selVac && selBdays.length === 0){
     detailsEl.innerHTML = '';
     return;
   }
@@ -10079,6 +10151,15 @@ function renderWorkCalendar(){
   var dayTotal = 0, dayPrevTotal = 0;
   selEntries.forEach(function(e){ dayTotal += e.valor; });
   selScheds.forEach(function(sc){ dayPrevTotal += getScheduleEffectiveValor(sc); });
+
+  var bdayDayBanner = selBdays.length > 0
+    ? '<div style="margin-bottom:8px;padding:8px 12px;background:#fdf2f8;border:1px solid #f9a8d4;border-radius:var(--radius-xs);font-size:12px;color:#9f1239;">' +
+        '🎂 <strong>Aniversariante(s):</strong> ' + selBdays.map(function(bp){
+          var ageL = getPatientBirthdayAgeLabel(bp, selCalYear);
+          return escapeHtml(getPatientDisplayName(bp)) + (ageL ? ' (' + escapeHtml(ageL) + ')' : '');
+        }).join(', ') +
+      '</div>'
+    : '';
 
   var vacDayBanner = selVac
     ? '<div style="margin-bottom:8px;padding:8px 12px;background:#fffbeb;border:1px solid #fde68a;border-radius:var(--radius-xs);font-size:12px;color:#92400e;">' +
@@ -10128,6 +10209,9 @@ function renderWorkCalendar(){
   if(selScheds.length > 0){
     summaryParts.push(selScheds.length + ' ' + (selScheds.length===1?'agendado':'agendados') + ': +' + (hidden ? 'R$ •••' : formatMoney(dayPrevTotal)));
   }
+  if(selBdays.length > 0){
+    summaryParts.push('🎂 ' + selBdays.length + ' aniversário(s)');
+  }
 
   detailsEl.innerHTML = '<div class="rep-patient-drawer">' +
     '<div class="rep-patient-drawer-head">' +
@@ -10137,6 +10221,7 @@ function renderWorkCalendar(){
       '</div>' +
       '<button class="rep-entry-btn" onclick="toggleCalDay(null)" title="Fechar detalhes do dia">&#10005; Fechar</button>' +
     '</div>' +
+    bdayDayBanner +
     vacDayBanner +
     itemsHtml +
     schedDayHtml +
@@ -11847,11 +11932,253 @@ function getEffectiveAgendaSchedules(){
   return realScheds.concat(projected);
 }
 
+var MIN_BIRTHDAY_YEAR = 2027;
+
+function parseBirthMonthDay(rawDate){
+  if(!rawDate) return null;
+  if(Object.prototype.toString.call(rawDate) === '[object Date]'){
+    if(isNaN(rawDate.getTime())) return null;
+    return { month: rawDate.getMonth() + 1, day: rawDate.getDate(), birthYear: rawDate.getFullYear() };
+  }
+  var s = String(rawDate || '').trim();
+  var m = 0, d = 0, y = 0;
+  var isoM = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  var brM = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if(isoM){
+    y = parseInt(isoM[1], 10);
+    m = parseInt(isoM[2], 10);
+    d = parseInt(isoM[3], 10);
+  } else if(brM){
+    d = parseInt(brM[1], 10);
+    m = parseInt(brM[2], 10);
+    y = parseInt(brM[3], 10);
+  }
+  if(!m || !d || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  return { month: m, day: d, birthYear: y > 1900 ? y : 0 };
+}
+
+function getBirthdayIsoForYear(dataNascimento, targetYear){
+  var y = parseInt(targetYear, 10) || 0;
+  if(y < MIN_BIRTHDAY_YEAR) return '';
+  var md = parseBirthMonthDay(dataNascimento);
+  if(!md) return '';
+  var dayUse = md.day;
+  if(md.month === 2 && dayUse === 29){
+    var isLeap = (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0));
+    if(!isLeap) dayUse = 28;
+  }
+  return y + '-' + pad(md.month) + '-' + pad(dayUse);
+}
+
+function getPatientBirthdayAgeLabel(p, targetYear){
+  var y = parseInt(targetYear, 10) || 0;
+  var md = parseBirthMonthDay(p && p.dataNascimento);
+  if(!md || !md.birthYear || md.birthYear >= y) return '';
+  return (y - md.birthYear) + ' anos';
+}
+
+function isActiveBirthdayPatient(p){
+  if(!p || !p.dataNascimento || p.arquivado === 'Sim') return false;
+  if(typeof isInvalidPatientName === 'function' && isInvalidPatientName(p.nome)) return false;
+  if(typeof isBlockLabelName === 'function' && isBlockLabelName(p.nome)) return false;
+  return !!parseBirthMonthDay(p.dataNascimento);
+}
+
+function getPatientBirthdaysInMonth(year, month){
+  var map = {};
+  var y = parseInt(year, 10) || 0;
+  if(y < MIN_BIRTHDAY_YEAR || !Array.isArray(patients)) return map;
+  var ymPrefix = y + '-' + pad(month + 1);
+  patients.forEach(function(p){
+    if(!isActiveBirthdayPatient(p)) return;
+    var bIso = getBirthdayIsoForYear(p.dataNascimento, y);
+    if(bIso && bIso.indexOf(ymPrefix) === 0){
+      if(!map[bIso]) map[bIso] = [];
+      map[bIso].push(p);
+    }
+  });
+  Object.keys(map).forEach(function(k){
+    map[k].sort(function(a, b){
+      return String(getPatientDisplayName(a)).localeCompare(String(getPatientDisplayName(b)));
+    });
+  });
+  return map;
+}
+
+function getPatientBirthdaysInWeek(refDateIso){
+  var out = [];
+  if(!refDateIso || !Array.isArray(patients)) return out;
+  var parts = String(refDateIso).split('-');
+  if(parts.length !== 3) return out;
+  var refD = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10), 12, 0, 0);
+  if(isNaN(refD.getTime())) return out;
+  var sunday = new Date(refD.getTime());
+  sunday.setDate(refD.getDate() - refD.getDay());
+  var diasSemana = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  var todayIso = isoDate(new Date());
+
+  for(var offset = 0; offset < 7; offset++){
+    var cur = new Date(sunday.getTime());
+    cur.setDate(sunday.getDate() + offset);
+    var curY = cur.getFullYear();
+    if(curY < MIN_BIRTHDAY_YEAR) continue;
+    var curIso = isoDate(cur);
+    patients.forEach(function(p){
+      if(!isActiveBirthdayPatient(p)) return;
+      if(getBirthdayIsoForYear(p.dataNascimento, curY) === curIso){
+        out.push({
+          dateIso: curIso,
+          dowLabel: diasSemana[cur.getDay()],
+          patient: p,
+          ageLabel: getPatientBirthdayAgeLabel(p, curY),
+          isToday: curIso === todayIso
+        });
+      }
+    });
+  }
+  out.sort(function(a, b){
+    var c = String(a.dateIso).localeCompare(String(b.dateIso));
+    if(c !== 0) return c;
+    return String(getPatientDisplayName(a.patient)).localeCompare(String(getPatientDisplayName(b.patient)));
+  });
+  return out;
+}
+
+function buildBirthdayWhatsAppUrl(p){
+  if(!p || !p.telefone) return '';
+  var telDigits = onlyDigits(p.telefone);
+  if(!telDigits) return '';
+  var fullPhone = (telDigits.indexOf('55') === 0 && telDigits.length >= 12) ? telDigits : ('55' + telDigits);
+  var firstName = String(getPatientDisplayName(p) || '').trim().split(/\s+/)[0] || 'paciente';
+  var msg = 'Olá ' + firstName + '! Passando para desejar um feliz aniversário, com muita saúde, alegria e bem-estar! 🎂🎉';
+  return 'https://wa.me/' + fullPhone + '?text=' + encodeURIComponent(msg);
+}
+
+function renderBirthdayNotifItemHtml(entry){
+  var p = entry.patient;
+  var dispName = getPatientDisplayName(p);
+  var ageTxt = entry.ageLabel ? ' · ' + entry.ageLabel : '';
+  var dateTag = entry.isToday ? '🎉 HOJE (' + formatDateBR(entry.dateIso).slice(0, 5) + ')' : (entry.dowLabel + ', ' + formatDateBR(entry.dateIso).slice(0, 5));
+  var waUrl = buildBirthdayWhatsAppUrl(p);
+  return '<div class="bday-notif-item">' +
+    '<div style="min-width:0;flex:1;">' +
+      '<div style="font-weight:800;color:#9f1239;">🎂 ' + escapeHtml(dispName) + '<span style="font-weight:600;color:#be185d;">' + escapeHtml(ageTxt) + '</span></div>' +
+      '<div style="font-size:11.5px;color:#881337;margin-top:2px;">' + escapeHtml(dateTag) + '</div>' +
+    '</div>' +
+    '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">' +
+      '<button type="button" class="btn small ghost" style="width:auto;padding:4px 9px;font-size:11px;border-color:#fda4af;color:#9f1239;background:#fff;" onclick="selectAgendaDay(\''+entry.dateIso+'\')">📅 Ver dia</button>' +
+      (waUrl ? '<a class="bday-wa-btn" href="'+escapeHtml(waUrl)+'" target="_blank" rel="noopener">💬 Parabéns</a>' : '') +
+    '</div>' +
+  '</div>';
+}
+
+function renderAgendaBirthdayNotification(){
+  var todayIso = isoDate(new Date());
+  var currentWeekBdays = getPatientBirthdaysInWeek(todayIso);
+
+  var tabBadge = document.getElementById('agendaBirthdayTabBadge');
+  if(tabBadge){
+    if(currentWeekBdays.length > 0){
+      tabBadge.textContent = currentWeekBdays.length > 1 ? ('🎂 ' + currentWeekBdays.length) : '🎂';
+      tabBadge.title = currentWeekBdays.length + ' aniversariante(s) nesta semana';
+      tabBadge.classList.remove('hidden');
+    } else {
+      tabBadge.classList.add('hidden');
+    }
+  }
+
+  var banner = document.getElementById('agendaBirthdayBanner');
+  if(!banner) return;
+
+  var blocks = [];
+  if(currentWeekBdays.length > 0){
+    blocks.push(
+      '<div class="bday-notif-card">' +
+        '<div class="bday-notif-head">' +
+          '<span>🔔 Notificação: Aniversariante(s) desta semana</span>' +
+          '<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#ffe4e6;color:#9f1239;">' + currentWeekBdays.length + '</span>' +
+        '</div>' +
+        '<div class="bday-notif-list">' + currentWeekBdays.map(renderBirthdayNotifItemHtml).join('') + '</div>' +
+      '</div>'
+    );
+  }
+
+  var selWeekBdays = [];
+  if(agendaSelectedDay && parseInt(String(agendaSelectedDay).slice(0, 4), 10) >= MIN_BIRTHDAY_YEAR){
+    selWeekBdays = getPatientBirthdaysInWeek(agendaSelectedDay).filter(function(item){
+      return !currentWeekBdays.some(function(cw){
+        return cw.dateIso === item.dateIso && cw.patient && item.patient && cw.patient.id === item.patient.id;
+      });
+    });
+  }
+  if(selWeekBdays.length > 0){
+    blocks.push(
+      '<div class="bday-notif-card">' +
+        '<div class="bday-notif-head">' +
+          '<span>🔔 Notificação: Semana do aniversário (' + formatDateBR(agendaSelectedDay) + ')</span>' +
+          '<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#ffe4e6;color:#9f1239;">' + selWeekBdays.length + '</span>' +
+        '</div>' +
+        '<div class="bday-notif-list">' + selWeekBdays.map(renderBirthdayNotifItemHtml).join('') + '</div>' +
+      '</div>'
+    );
+  } else if(!blocks.length && agendaMonth && agendaMonth.getFullYear() >= MIN_BIRTHDAY_YEAR){
+    var mMap = getPatientBirthdaysInMonth(agendaMonth.getFullYear(), agendaMonth.getMonth());
+    var mDates = Object.keys(mMap).sort();
+    if(mDates.length > 0){
+      var totalMonthBdays = mDates.reduce(function(sum, k){ return sum + mMap[k].length; }, 0);
+      blocks.push(
+        '<div class="bday-notif-card" style="padding:9px 13px;">' +
+          '<div class="bday-notif-head" style="margin-bottom:0;">' +
+            '<span style="font-size:12px;">🎂 ' + totalMonthBdays + ' aniversário(s) neste mês — toque em um dia marcado com 🎂 para abrir a notificação da semana</span>' +
+            '<button type="button" class="btn small ghost" style="width:auto;padding:4px 9px;font-size:11px;border-color:#fda4af;color:#9f1239;background:#fff;" onclick="selectAgendaDay(\''+mDates[0]+'\')">Ver próximo (' + formatDateBR(mDates[0]).slice(0, 5) + ')</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+  }
+
+  banner.innerHTML = blocks.join('');
+}
+
+var _birthdaySyncAttemptedKey = '';
+async function maybeAutoSyncBirthdays(){
+  try{
+    if(typeof _lastLoadOk !== 'undefined' && !_lastLoadOk) return;
+    if(typeof scriptUrl !== 'function' || !scriptUrl() || scriptUrl() === 'demo') return;
+    var calId = (typeof getUserCalendarId === 'function') ? getUserCalendarId() : '';
+    if(!calId || calId === 'primary') return;
+    var pendingIds = [];
+    (patients || []).forEach(function(p){
+      if(isActiveBirthdayPatient(p) && !String(p.birthdayEventId || '').trim() && p.id && String(p.id).indexOf('pac_auto_') !== 0){
+        pendingIds.push(p.id);
+      }
+    });
+    if(pendingIds.length === 0) return;
+    var attemptKey = calId + '|' + pendingIds.sort().join(',');
+    if(_birthdaySyncAttemptedKey === attemptKey) return;
+    _birthdaySyncAttemptedKey = attemptKey;
+
+    var res = await postAction({ action: 'sync_birthdays', calendarId: calId });
+    if(res && res.birthdayEventIds && typeof res.birthdayEventIds === 'object'){
+      var changed = false;
+      (patients || []).forEach(function(p){
+        if(p && p.id && res.birthdayEventIds[p.id]){
+          p.birthdayEventId = res.birthdayEventIds[p.id];
+          saveLocalPatientMeta(p);
+          changed = true;
+        }
+      });
+      if(changed) saveLocalPatients();
+    }
+  }catch(e){}
+}
+
 function renderAgendaTab(){
   reconcileSchedulesWithEntries();
   updateGCalBannerUI();
   verificarConexaoGCalSilenciosa();
   populateAgendaFilters();
+  renderAgendaBirthdayNotification();
 
   var scopeBtn = document.getElementById('agendaToggleScopeBtn');
   if(scopeBtn){
@@ -11938,11 +12265,40 @@ function renderAgendaTab(){
     return String(a.hora || '').localeCompare(String(b.hora || ''));
   });
 
+  var selectedDayBirthdays = [];
+  if(agendaSelectedDay && parseInt(String(agendaSelectedDay).slice(0, 4), 10) >= MIN_BIRTHDAY_YEAR){
+    var selBdayYear = parseInt(agendaSelectedDay.slice(0, 4), 10);
+    var selBdayMonth = parseInt(agendaSelectedDay.slice(5, 7), 10) - 1;
+    selectedDayBirthdays = (getPatientBirthdaysInMonth(selBdayYear, selBdayMonth)[agendaSelectedDay] || []).filter(function(bp){
+      return !filterPid || bp.id === filterPid;
+    });
+  }
+
+  var dayBirthdaysHtml = selectedDayBirthdays.map(function(bp){
+    var disp = getPatientDisplayName(bp);
+    var ageL = getPatientBirthdayAgeLabel(bp, parseInt(agendaSelectedDay.slice(0, 4), 10));
+    var waUrl = buildBirthdayWhatsAppUrl(bp);
+    return '<div class="bday-day-card">' +
+      '<div style="min-width:0;flex:1;">' +
+        '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+          '<span class="badge" style="background:#fce7f3;color:#9f1239;font-weight:800;">🎂 Aniversário</span>' +
+          (ageL ? '<span style="font-size:11.5px;font-weight:700;color:#be185d;">' + escapeHtml(ageL) + '</span>' : '') +
+        '</div>' +
+        '<div style="margin-top:4px;font-size:14.5px;font-weight:800;color:#881337;">' + escapeHtml(disp) + '</div>' +
+        '<div style="font-size:11.5px;color:#9f1239;">Data: ' + formatDateBR(agendaSelectedDay) + '</div>' +
+      '</div>' +
+      '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">' +
+        (waUrl ? '<a class="bday-wa-btn" href="'+escapeHtml(waUrl)+'" target="_blank" rel="noopener">💬 Enviar Parabéns</a>' : '') +
+        '<button type="button" class="btn small ghost" style="width:auto;padding:5px 10px;font-size:11px;border-color:#f9a8d4;color:#9f1239;background:#fff;" onclick="switchMainTab(\'pacientes\')">👤 Paciente</button>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+
   var headerEl = document.getElementById('agendaDayHeader');
   if(headerEl){
     if(agendaSelectedDay){
       headerEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
-        '<span>📅 Sessões e Rotas em <strong>' + formatDateBR(agendaSelectedDay) + '</strong> (' + listSchedules.length + ')</span>' +
+        '<span>📅 Sessões e Rotas em <strong>' + formatDateBR(agendaSelectedDay) + '</strong> (' + listSchedules.length + (selectedDayBirthdays.length ? ' · 🎂 ' + selectedDayBirthdays.length : '') + ')</span>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
           '<button class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;" onclick="openScheduleModal(\'\', \''+agendaSelectedDay+'\')">+ Agendar neste dia</button>' +
           '<button class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;border-color:#f59e0b;color:#b45309;background:#fffbeb;" onclick="openVacationModal(\''+agendaSelectedDay+'\')">🏖️ Bloquear / Férias</button>' +
@@ -11961,6 +12317,14 @@ function renderAgendaTab(){
   if(!listEl) return;
 
   if(listSchedules.length === 0){
+    if(dayBirthdaysHtml){
+      listEl.innerHTML = dayBirthdaysHtml +
+        '<div style="text-align:center;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);">' +
+          '<span style="font-size:12px;color:var(--ink-soft);">Nenhuma sessão agendada neste dia.</span> ' +
+          '<button class="btn primary small" style="width:auto;margin-left:8px;padding:5px 10px;font-size:11px;" onclick="openScheduleModal(\'\', \''+(agendaSelectedDay || '')+'\')">+ Agendar neste dia</button>' +
+        '</div>';
+      return;
+    }
     listEl.innerHTML = '<div class="empty" style="padding:28px 16px;">' +
       '<div class="icon">📅</div>' +
       '<h3>Nenhum agendamento ' + (agendaSelectedDay ? 'para ' + formatDateBR(agendaSelectedDay) : 'neste período') + '</h3>' +
@@ -11986,7 +12350,7 @@ function renderAgendaTab(){
     });
   });
 
-  listEl.innerHTML = listSchedules.map(function(sc){
+  listEl.innerHTML = dayBirthdaysHtml + listSchedules.map(function(sc){
     var isBlock = sc.pacienteId === '__BLOQUEIO__' || sc.status === 'Ausência' || sc.status === 'Férias' || sc.tipo === 'Bloqueio';
     if(isBlock){
       var dObj = new Date(sc.data + 'T12:00:00');
@@ -12127,6 +12491,7 @@ function renderAgendaCalendar(year, month, monthSchedules){
   var countByDay = {};
   var doneByDay = {};
   var vacationByDay = {};
+  var birthdaysByDay = (year >= MIN_BIRTHDAY_YEAR && typeof getPatientBirthdaysInMonth === 'function') ? getPatientBirthdaysInMonth(year, month) : {};
   monthSchedules.forEach(function(sc){
     if(sc.status === 'Cancelado') return;
     var isVac = sc.pacienteId === '__BLOQUEIO__' || sc.status === 'Ausência' || sc.status === 'Férias' || sc.tipo === 'Bloqueio';
@@ -12156,6 +12521,8 @@ function renderAgendaCalendar(year, month, monthSchedules){
     var cnt = countByDay[dIso] || 0;
     var doneCnt = doneByDay[dIso] || 0;
     var hasVac = vacationByDay[dIso];
+    var dayBdays = birthdaysByDay[dIso] || [];
+    var hasBday = dayBdays.length > 0;
     var isSelected = agendaSelectedDay === dIso;
     var isToday = dIso === todayIso;
 
@@ -12163,6 +12530,8 @@ function renderAgendaCalendar(year, month, monthSchedules){
     if(isSelected){
       if(hasVac){
         bgStyle = 'box-shadow:inset 0 0 0 2px #d97706;background:#fef3c7;color:#92400e;font-weight:800;';
+      } else if(hasBday && cnt === 0){
+        bgStyle = 'box-shadow:inset 0 0 0 2px #db2777;background:#fdf2f8;color:#9f1239;font-weight:800;';
       } else {
         bgStyle = 'box-shadow:inset 0 0 0 2px var(--primary);background:var(--bg-deep);color:var(--primary-dark);font-weight:800;';
       }
@@ -12172,17 +12541,23 @@ function renderAgendaCalendar(year, month, monthSchedules){
       bgStyle = 'background:var(--ok-bg);color:var(--ok);border-color:rgba(94,123,71,0.35);font-weight:700;';
     } else if(cnt > 0){
       bgStyle = 'background:#FDF6EC;color:var(--primary-dark);border-color:var(--primary);font-weight:700;';
+    } else if(hasBday){
+      bgStyle = 'background:#fdf2f8;color:#be185d;border:1.5px solid #f472b6;font-weight:700;';
     } else if(isToday){
       bgStyle = 'border-color:var(--primary);font-weight:700;';
     }
 
     var tipTxt = formatDateBR(dIso);
     if(hasVac) tipTxt += ' · ' + (hasVac.pacienteNome || 'Ausência');
+    if(hasBday) tipTxt += ' · 🎂 Aniversário: ' + dayBdays.map(function(bp){ return getPatientDisplayName(bp); }).join(', ');
     if(cnt) tipTxt += ' (' + cnt + ' agendado(s))';
 
     var dotsHtml = '<div class="cal-day-dots">';
     if(hasVac){
       dotsHtml += '<span style="font-size:9.5px;line-height:1;" title="' + escapeHtml(hasVac.pacienteNome || 'Ausência') + '">🏖️</span>';
+    }
+    if(hasBday){
+      dotsHtml += '<span style="font-size:9.5px;line-height:1;" title="' + escapeHtml('🎂 ' + dayBdays.map(function(bp){ return getPatientDisplayName(bp); }).join(', ')) + '">🎂</span>';
     }
     if(cnt > 0){
       dotsHtml += '<span style="font-size:9px;font-weight:700;line-height:1;padding:1px 4px;border-radius:99px;background:'+(doneCnt===cnt?'var(--ok)':'var(--primary)')+';color:#fff;">' + cnt + '</span>';

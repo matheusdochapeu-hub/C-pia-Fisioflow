@@ -17,7 +17,7 @@ var PAC_HEADERS = [
   'Documento', 'TCLE', 'Contrato', 'FrequenciaSemanal',
   'DiagClinico', 'DiagFuncional', 'Objetivos', 'Arquivado', 'Foto', 'NomeFantasia', 'OldNome',
   'ReajusteData', 'ReajusteValor', 'ValorAnterior', 'ValorAnteriorAte',
-  'ResponsavelPagamento', 'ResponsavelCpf'
+  'ResponsavelPagamento', 'ResponsavelCpf', 'BirthdayEventId'
 ];
 var EVO_HEADERS = ['ID', 'PacienteID', 'PacienteNome', 'Data', 'Hora', 'PA', 'FC', 'EstadoClinico', 'Condutas', 'CriadoEm', 'SPO2', 'Observacoes'];
 var AGEND_HEADERS = [
@@ -1360,6 +1360,138 @@ function deleteCalendarEventForSchedule_(eventId, calendarId) {
   } catch (err) {}
 }
 
+function parseBirthMonthDayServer_(rawVal) {
+  if (!rawVal) return null;
+  var m = 0, d = 0, y = 0;
+  if (Object.prototype.toString.call(rawVal) === '[object Date]') {
+    if (isNaN(rawVal.getTime())) return null;
+    y = rawVal.getFullYear();
+    m = rawVal.getMonth() + 1;
+    d = rawVal.getDate();
+  } else {
+    var s = String(rawVal || '').trim();
+    var isoM = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    var brM = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (isoM) {
+      y = parseInt(isoM[1], 10);
+      m = parseInt(isoM[2], 10);
+      d = parseInt(isoM[3], 10);
+    } else if (brM) {
+      d = parseInt(brM[1], 10);
+      m = parseInt(brM[2], 10);
+      y = parseInt(brM[3], 10);
+    }
+  }
+  if (!m || !d || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  return { month: m, day: d, birthYear: y > 1900 ? y : 0 };
+}
+
+function getBirthdayFirstDate2027_(rawVal) {
+  var md = parseBirthMonthDayServer_(rawVal);
+  if (!md) return null;
+  var dayUse = md.day;
+  if (md.month === 2 && dayUse === 29) dayUse = 28;
+  return new Date(2027, md.month - 1, dayUse, 12, 0, 0);
+}
+
+function deleteBirthdayEventFromCalendar_(eventId, calendarId) {
+  if (!eventId) return 'not_found';
+  var alvos = [];
+  try {
+    var resolvida = resolveUserCalendar_(calendarId || DEFAULT_CALENDAR_ID);
+    if (resolvida && resolvida.cal) alvos.push(resolvida.cal);
+  } catch (e0) {}
+  try {
+    var todas = CalendarApp.getAllCalendars() || [];
+    for (var i = 0; i < todas.length; i++) {
+      var c = todas[i];
+      if (!c || isForbiddenDevCalendar_(c)) continue;
+      var jaTem = false;
+      for (var j = 0; j < alvos.length; j++) { if (alvos[j].getId() === c.getId()) { jaTem = true; break; } }
+      if (!jaTem) alvos.push(c);
+    }
+  } catch (eAll) {}
+  try {
+    var padrao = CalendarApp.getDefaultCalendar();
+    if (padrao && !isForbiddenDevCalendar_(padrao)) alvos.push(padrao);
+  } catch (eDef) {}
+
+  for (var a = 0; a < alvos.length; a++) {
+    try {
+      if (typeof alvos[a].getEventSeriesById === 'function') {
+        var ser = alvos[a].getEventSeriesById(eventId);
+        if (ser && typeof ser.deleteEventSeries === 'function') {
+          ser.deleteEventSeries();
+          return 'deleted';
+        }
+      }
+      var ev = alvos[a].getEventById(eventId);
+      if (ev) {
+        ev.deleteEvent();
+        return 'deleted';
+      }
+    } catch (eDel) {}
+  }
+  return 'not_found';
+}
+
+function syncPatientBirthdayEvent_(pacObj, calendarId) {
+  if (!pacObj) return { birthdayEventId: '' };
+  var existingId = String(pacObj.BirthdayEventId || '').trim();
+  var isArch = String(pacObj.Arquivado || '') === 'Sim';
+  var start2027 = getBirthdayFirstDate2027_(pacObj.DataNascimento);
+
+  if (isArch || isInvalidPatientName_(pacObj.Nome) || !start2027) {
+    if (existingId) {
+      deleteBirthdayEventFromCalendar_(existingId, calendarId);
+    }
+    return { birthdayEventId: '', removed: !!existingId };
+  }
+
+  var resolved = resolveUserCalendar_(calendarId || DEFAULT_CALENDAR_ID);
+  if (!resolved || !resolved.cal) {
+    return {
+      birthdayEventId: existingId,
+      warning: (resolved && resolved.warning) || 'Google Agenda não vinculado para registrar aniversário.'
+    };
+  }
+
+  if (existingId) {
+    deleteBirthdayEventFromCalendar_(existingId, calendarId || resolved.calendarId);
+  }
+
+  var dispName = String(pacObj.NomeFantasia || pacObj.Nome || 'Paciente').trim();
+  var title = '🎂 Aniversário: ' + dispName;
+  var desc = 'Aniversário do(a) paciente ' + String(pacObj.Nome || dispName) +
+    '\nLembrete anual automático (2027 em diante)' +
+    '\n[ANIVERSARIO_PAC_ID:' + String(pacObj.ID || '') + ']';
+
+  var opts = { description: desc, sendInvites: false };
+  if (resolved.targetGuest && !resolved.isOwner && !resolved.isDirectShared) {
+    opts.guests = resolved.targetGuest;
+  }
+
+  var createdId = '';
+  try {
+    if (typeof CalendarApp !== 'undefined' && CalendarApp && typeof resolved.cal.createAllDayEventSeries === 'function' && typeof CalendarApp.newRecurrence === 'function') {
+      var recurrence = CalendarApp.newRecurrence().addYearlyRule();
+      var series = resolved.cal.createAllDayEventSeries(title, start2027, recurrence, opts);
+      if (series && typeof series.getId === 'function') {
+        createdId = series.getId();
+      }
+    } else if (typeof resolved.cal.createAllDayEvent === 'function') {
+      var singleEv = resolved.cal.createAllDayEvent(title, start2027, opts);
+      if (singleEv && typeof singleEv.getId === 'function') {
+        createdId = singleEv.getId();
+      }
+    }
+  } catch (eCalBday) {
+    return { birthdayEventId: '', warning: eCalBday.message };
+  }
+
+  return { birthdayEventId: createdId };
+}
+
 var NON_PATIENT_NAMES_ = ['agachamento', 'flexao', 'prancha', 'exercicio', 'rotina', 'alongamento', '__bloqueio__', 'bloqueio', 'ausencia', 'ferias'];
 
 function isInvalidPatientName_(name) {
@@ -2022,6 +2154,17 @@ function doPost(e) {
         result.error = 'Nome de paciente inválido: não é permitido cadastrar exercícios como pacientes.';
         return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
       }
+      var newBdayRes = { birthdayEventId: '' };
+      if (body.dataNascimento && String(body.arquivado || 'Não') !== 'Sim') {
+        newBdayRes = syncPatientBirthdayEvent_({
+          ID: body.id,
+          Nome: body.nome,
+          NomeFantasia: body.nomeFantasia || '',
+          DataNascimento: body.dataNascimento,
+          Arquivado: body.arquivado || 'Não',
+          BirthdayEventId: ''
+        }, body.calendarId || DEFAULT_CALENDAR_ID);
+      }
       getPacSheet_().appendRow(sanitizeRowCells_([
         body.id,
         body.nome,
@@ -2050,8 +2193,11 @@ function doPost(e) {
         body.valorAnterior || '',
         body.valorAnteriorAte || '',
         body.responsavelPagamento || '',
-        body.responsavelCpf || ''
+        body.responsavelCpf || '',
+        newBdayRes.birthdayEventId || ''
       ]));
+      result.birthdayEventId = newBdayRes.birthdayEventId || '';
+      if (newBdayRes.warning) result.calendarWarning = newBdayRes.warning;
 
     } else if (body.action === 'update_patient') {
       if (body.item && typeof body.item === 'object') {
@@ -2101,6 +2247,34 @@ function doPost(e) {
           pacFields[pacMap[fKey]] = body[fKey];
         }
       }
+
+      var oldBirthStr = String(existingPac.DataNascimento || '').trim();
+      var newBirthStr = pacFields.DataNascimento !== undefined ? String(pacFields.DataNascimento || '').trim() : oldBirthStr;
+      var oldArchStr = String(existingPac.Arquivado || 'Não');
+      var newArchStr = pacFields.Arquivado !== undefined ? String(pacFields.Arquivado || 'Não') : oldArchStr;
+      var oldDispPac = String(existingPac.NomeFantasia || existingPac.Nome || '').trim();
+      var newDispPac = String((pacFields.NomeFantasia !== undefined ? pacFields.NomeFantasia : existingPac.NomeFantasia) || (pacFields.Nome !== undefined ? pacFields.Nome : existingPac.Nome) || '').trim();
+      var existingBdayEvId = String(existingPac.BirthdayEventId || '').trim();
+
+      var needsBdaySync = (newBirthStr !== oldBirthStr) ||
+        (newArchStr !== oldArchStr && (newBirthStr || existingBdayEvId)) ||
+        (newDispPac !== oldDispPac && !!newBirthStr) ||
+        (!!newBirthStr && newArchStr !== 'Sim' && !existingBdayEvId);
+
+      if (needsBdaySync) {
+        var bSyncRes = syncPatientBirthdayEvent_({
+          ID: body.id,
+          Nome: pacFields.Nome !== undefined ? pacFields.Nome : existingPac.Nome,
+          NomeFantasia: pacFields.NomeFantasia !== undefined ? pacFields.NomeFantasia : existingPac.NomeFantasia,
+          DataNascimento: newBirthStr,
+          Arquivado: newArchStr,
+          BirthdayEventId: existingBdayEvId
+        }, body.calendarId || DEFAULT_CALENDAR_ID);
+        pacFields['BirthdayEventId'] = bSyncRes.birthdayEventId || '';
+        result.birthdayEventId = bSyncRes.birthdayEventId || '';
+        if (bSyncRes.warning) result.calendarWarning = bSyncRes.warning;
+      }
+
       updateRowObjectById_(pacSheet, body.id, pacFields);
 
       // Se o nome completo foi alterado, propaga para Evolucoes, Agendamentos e Atendimentos
@@ -2110,7 +2284,48 @@ function doPost(e) {
         updateRowsByField_(getAtendSheet_(), 'Paciente', oldNomeRef, 'Paciente', body.nome);
       }
 
+    } else if (body.action === 'sync_birthdays') {
+      var pacSheetSync = getPacSheet_();
+      var allPacsSync = sheetToObjects_(pacSheetSync);
+      var bdayIdsMap = {};
+      var syncedBdayCount = 0;
+      var remainingBdayCount = 0;
+      var bdayCalWarning = '';
+
+      for (var bi = 0; bi < allPacsSync.length; bi++) {
+        var pRowSync = allPacsSync[bi];
+        if (!pRowSync || !pRowSync.ID) continue;
+        if (String(pRowSync.Arquivado || '') === 'Sim') continue;
+        if (String(pRowSync.BirthdayEventId || '').trim()) continue;
+        if (!getBirthdayFirstDate2027_(pRowSync.DataNascimento)) continue;
+
+        if (syncedBdayCount >= 25) {
+          remainingBdayCount++;
+          continue;
+        }
+        var resBday = syncPatientBirthdayEvent_(pRowSync, body.calendarId || DEFAULT_CALENDAR_ID);
+        if (resBday.warning && !resBday.birthdayEventId) {
+          bdayCalWarning = resBday.warning;
+          break;
+        }
+        if (resBday.birthdayEventId) {
+          updateRowObjectById_(pacSheetSync, pRowSync.ID, { BirthdayEventId: resBday.birthdayEventId });
+          bdayIdsMap[pRowSync.ID] = resBday.birthdayEventId;
+          syncedBdayCount++;
+        }
+      }
+      result.syncedCount = syncedBdayCount;
+      result.remainingCount = remainingBdayCount;
+      result.birthdayEventIds = bdayIdsMap;
+      if (bdayCalWarning) result.calendarWarning = bdayCalWarning;
+
     } else if (body.action === 'delete_patient') {
+      try {
+        var pacDelObj = getRowObjectById_(getPacSheet_(), body.id);
+        if (pacDelObj && pacDelObj.BirthdayEventId) {
+          deleteBirthdayEventFromCalendar_(pacDelObj.BirthdayEventId, body.calendarId || DEFAULT_CALENDAR_ID);
+        }
+      } catch (eDelBday) {}
       // Antes de apagar os agendamentos da planilha, remove os eventos correspondentes do Google Agenda
       try {
         var allAgends = sheetToObjects_(getAgendSheet_());
@@ -2437,7 +2652,8 @@ function doPost(e) {
             p.valorAnterior || '',
             p.valorAnteriorAte || '',
             p.responsavelPagamento || '',
-            p.responsavelCpf || ''
+            p.responsavelCpf || '',
+            p.birthdayEventId || ''
           ];
         });
         var sP = getPacSheet_();

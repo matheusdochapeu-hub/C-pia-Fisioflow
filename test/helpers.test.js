@@ -2213,3 +2213,60 @@ describe('Editable Quick Shortcuts for Evolutions', () => {
     assert.equal(getQuick('condutas')[0].label, 'Remoto');
   });
 });
+
+describe('Aniversários de Pacientes (2027+) no Calendário, Aba Agenda e Google Agenda', () => {
+  const vm = require('vm');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'atendimentos.html'), 'utf8');
+  const codeGs = fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8');
+
+  test('atendimentos.html marca aniversários 2027+, notifica na semana na Agenda e valida sintaxe', () => {
+    const scripts = [...html.matchAll(/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
+    assert.ok(scripts.length > 0);
+    for (const s of scripts) new vm.Script(s);
+
+    for (const marker of [
+      'id="agendaBirthdayTabBadge"',
+      'id="agendaBirthdayBanner"',
+      'function getPatientBirthdaysInMonth(',
+      'function getPatientBirthdaysInWeek(',
+      'function renderAgendaBirthdayNotification(',
+      'function maybeAutoSyncBirthdays('
+    ]) {
+      assert.ok(html.includes(marker), 'Falta marcador: ' + marker);
+    }
+
+    const startIdx = html.indexOf('var MIN_BIRTHDAY_YEAR = 2027;');
+    const endIdx = html.indexOf('function renderAgendaTab(){');
+    assert.ok(startIdx > -1 && endIdx > startIdx);
+    const snippet = html.slice(startIdx, endIdx);
+
+    const bdaySandbox = {
+      patients: [
+        { id: 'p1', nome: 'Maria Clara', nomeFantasia: 'Dona Maria', dataNascimento: '1952-05-14', arquivado: 'Não', telefone: '16991234567' },
+        { id: 'p2', nome: 'João Ano Novo', nomeFantasia: '', dataNascimento: '1980-01-01', arquivado: 'Não', telefone: '' },
+        { id: 'p3', nome: 'Arquivado Teste', nomeFantasia: '', dataNascimento: '1970-05-14', arquivado: 'Sim', telefone: '' }
+      ],
+      pad: (n) => (n < 10 ? '0' + n : '' + n),
+      isoDate: (d) => d.getFullYear() + '-' + (d.getMonth() + 1 < 10 ? '0' + (d.getMonth() + 1) : d.getMonth() + 1) + '-' + (d.getDate() < 10 ? '0' + d.getDate() : d.getDate()),
+      onlyDigits: (s) => String(s || '').replace(/\D/g, ''),
+      getPatientDisplayName: (p) => (p.nomeFantasia || p.nome),
+      isInvalidPatientName: () => false,
+      isBlockLabelName: () => false,
+      Date, String, Number, Boolean, Array, Object, encodeURIComponent, RegExp
+    };
+    vm.createContext(bdaySandbox);
+    vm.runInContext(snippet, bdaySandbox);
+
+    assert.equal(bdaySandbox.getBirthdayIsoForYear('1952-05-14', 2026), '');
+    assert.equal(bdaySandbox.getBirthdayIsoForYear('1952-05-14', 2027), '2027-05-14');
+    assert.equal((bdaySandbox.getPatientBirthdaysInMonth(2027, 4)['2027-05-14'] || []).length, 1);
+    assert.equal(bdaySandbox.getPatientBirthdaysInWeek('2027-05-11').length, 1);
+    assert.equal(bdaySandbox.getPatientBirthdaysInWeek('2026-12-30')[0].dateIso, '2027-01-01');
+  });
+
+  test('Code.gs possui BirthdayEventId, sync_birthdays e cria eventos anuais a partir de 2027', () => {
+    assert.ok(codeGs.includes("'BirthdayEventId'"));
+    assert.ok(codeGs.includes("action === 'sync_birthdays'"));
+    assert.ok(codeGs.includes('function syncPatientBirthdayEvent_('));
+  });
+});
