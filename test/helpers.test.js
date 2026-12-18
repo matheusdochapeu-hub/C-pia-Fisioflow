@@ -2151,8 +2151,11 @@ describe('Editable Quick Shortcuts for Evolutions', () => {
     for (const m of scripts) { const c = m[1].trim(); if (c) new vmCheck.Script(c); }
     assert.ok(html.includes('id="newEvoEstadoChips"'));
     assert.ok(html.includes('id="newEvoCondutasChips"'));
+    assert.ok(html.includes('id="newEvoObsChips"'));
     assert.ok(html.includes('id="editEvoEstadoChips"'));
     assert.ok(html.includes('id="editEvoCondutasChips"'));
+    assert.ok(html.includes('id="editEvoObsChips"'));
+    assert.ok(html.includes("DEFAULT_NEW_EVO_OBS = 'Sessão finalizada sem intercorrências'"));
     assert.ok(html.includes('function openQuickShortcutsManager('));
     assert.ok(html.includes('function hydrateQuickShortcutsFromConfig('));
   });
@@ -2191,7 +2194,10 @@ describe('Editable Quick Shortcuts for Evolutions', () => {
     });
 
     assert.equal(getKey('estado'), 'ff_quick_estado_v1');
+    assert.equal(getKey('observacoes'), 'ff_quick_observacoes_v1');
+    assert.equal(getSheetKey('observacoes'), 'AtalhosObservacoes');
     assert.equal(getQuick('condutas').length, 1);
+    assert.equal(getQuick('observacoes').length, 0);
 
     // Adiciona botão com aspas simples e salva localmente + na planilha
     const customList = [
@@ -2203,14 +2209,72 @@ describe('Editable Quick Shortcuts for Evolutions', () => {
     assert.equal(postedConfigs.length, 1);
     assert.equal(postedConfigs[0].action, 'save_config');
 
+    // Observações: salvar resposta favorita customizada persiste sem padrão sugerido
+    saveQuick('observacoes', [{ id: 'o1', label: 'Boa tolerância', text: 'Paciente tolerou bem o atendimento.' }]);
+    assert.equal(getQuick('observacoes').length, 1);
+    assert.equal(getQuick('observacoes')[0].label, 'Boa tolerância');
+
     // Remover todos (lista vazia []) não volta para o padrão sem pedir restauração
     saveQuick('estado', []);
     assert.equal(getQuick('estado').length, 0);
 
     // Hidratar vindo da planilha (outro aparelho)
     fakeStore = {};
-    hydrate({ AtalhosCondutas: JSON.stringify([{ id: 'x1', label: 'Remoto', text: 'Texto remoto.' }]) });
+    hydrate({
+      AtalhosCondutas: JSON.stringify([{ id: 'x1', label: 'Remoto', text: 'Texto remoto.' }]),
+      AtalhosObservacoes: JSON.stringify([{ id: 'xo1', label: 'Fav Obs', text: 'Observação remota.' }])
+    });
     assert.equal(getQuick('condutas')[0].label, 'Remoto');
+    assert.equal(getQuick('observacoes')[0].label, 'Fav Obs');
+  });
+
+  test('submitNewEvolution preenche observações em branco com Sessão finalizada sem intercorrências', async () => {
+    const mockEls = {
+      newEvoPatient: { value: 'p1' },
+      newEvoData: { value: '2026-12-18' },
+      newEvoHora: { value: '14:00' },
+      newEvoPA: { value: '120/80' },
+      newEvoFC: { value: '72' },
+      newEvoSPO2: { value: '98%' },
+      newEvoEstado: { value: 'Estável' },
+      newEvoCondutas: { value: 'Cinesioterapia' },
+      newEvoObservacoes: { value: '   ' },
+      newEvoAutoCheckinChk: { checked: false, getAttribute: () => '' },
+      saveNewEvoBtn: { disabled: false, textContent: 'Salvar Evolução' }
+    };
+    const evolutions = [];
+    const matchFn = html.match(/async function submitNewEvolution\([\s\S]*?\r?\n}/);
+    assert.ok(matchFn, 'submitNewEvolution encontrada');
+    const fnScope = {
+      DEFAULT_NEW_EVO_OBS: 'Sessão finalizada sem intercorrências',
+      document: { getElementById: (id) => mockEls[id] || null },
+      patients: [{ id: 'p1', nome: 'Ana Silva' }],
+      evolutions,
+      entries: [],
+      schedules: [],
+      setPersistentEvoVitals: () => {},
+      saveLocalEvolutions: () => {},
+      populateEvolutionsFilters: () => {},
+      renderEvolutionsTab: () => {},
+      renderAgendaTab: () => {},
+      renderPatientsTab: () => {},
+      renderDashboard: () => {},
+      scriptUrl: () => 'demo',
+      closeModal: () => {},
+      showToast: () => {},
+      postAction: () => Promise.resolve({ success: true }),
+      alert: () => {}
+    };
+    const submitNewEvolution = new Function(...Object.keys(fnScope), `return (${matchFn[0]})`)(...Object.values(fnScope));
+
+    await submitNewEvolution();
+    assert.equal(evolutions.length, 1);
+    assert.equal(evolutions[0].observacoes, 'Sessão finalizada sem intercorrências');
+
+    mockEls.newEvoObservacoes.value = 'Conduta especial anotada';
+    await submitNewEvolution();
+    assert.equal(evolutions.length, 2);
+    assert.equal(evolutions[0].observacoes, 'Conduta especial anotada');
   });
 });
 

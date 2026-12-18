@@ -4144,15 +4144,22 @@ var DEFAULT_QUICK_CONDUTAS = [
   { id: 'cond_8', label: '+ Crioterapia', text: 'Crioterapia local por 20 minutos pós-exercícios.' }
 ];
 
+var DEFAULT_NEW_EVO_OBS = 'Sessão finalizada sem intercorrências';
+
 function getQuickShortcutsStorageKey(kind){
-  return kind === 'estado' ? 'ff_quick_estado_v1' : 'ff_quick_condutas_v1';
+  if(kind === 'estado') return 'ff_quick_estado_v1';
+  if(kind === 'observacoes') return 'ff_quick_observacoes_v1';
+  return 'ff_quick_condutas_v1';
 }
 
 function getQuickShortcutsSheetKey(kind){
-  return kind === 'estado' ? 'AtalhosEstadoClinico' : 'AtalhosCondutas';
+  if(kind === 'estado') return 'AtalhosEstadoClinico';
+  if(kind === 'observacoes') return 'AtalhosObservacoes';
+  return 'AtalhosCondutas';
 }
 
 function getQuickShortcutsDefaults(kind){
+  if(kind === 'observacoes') return [];
   var base = kind === 'estado' ? DEFAULT_QUICK_ESTADO : DEFAULT_QUICK_CONDUTAS;
   return base.map(function(it){ return { id: it.id, label: it.label, text: it.text }; });
 }
@@ -4203,7 +4210,7 @@ function saveQuickShortcuts(kind, list, skipCloud){
 
 function hydrateQuickShortcutsFromConfig(cfg){
   if(!cfg || typeof cfg !== 'object') return;
-  ['estado', 'condutas'].forEach(function(kind){
+  ['estado', 'condutas', 'observacoes'].forEach(function(kind){
     var sheetKey = getQuickShortcutsSheetKey(kind);
     if(cfg[sheetKey] !== undefined && cfg[sheetKey] !== null && String(cfg[sheetKey]).trim() !== ''){
       try {
@@ -4259,7 +4266,7 @@ function closeQuickShortcutsManager(){
 function openQuickShortcutsManager(kind, targetId, containerId, focusAdd){
   closeQuickShortcutsManager();
   _qsEditingIdx = -1;
-  var titleLabel = kind === 'estado' ? 'Atalhos · Estado Clínico Geral' : 'Atalhos · Condutas';
+  var titleLabel = kind === 'estado' ? 'Atalhos · Estado Clínico Geral' : (kind === 'observacoes' ? 'Respostas Favoritas · Observações' : 'Atalhos · Condutas');
 
   var ov = document.createElement('div');
   ov.id = 'quickShortcutsOverlay';
@@ -4277,9 +4284,9 @@ function openQuickShortcutsManager(kind, targetId, containerId, focusAdd){
     '<div style="background:var(--bg);border:1px solid var(--line-strong);border-radius:10px;padding:10px 12px;margin-bottom:12px;">' +
       '<div id="qsFormHeading" style="font-size:12px;font-weight:700;color:var(--primary-deep);margin-bottom:6px;">➕ Novo botão rápido</div>' +
       '<label style="display:block;font-size:11.5px;font-weight:600;margin-bottom:3px;">Nome curto do botão *</label>' +
-      '<input id="qsLabelInput" maxlength="60" placeholder="Ex: + Treino funcional" style="margin-bottom:8px;">' +
+      '<input id="qsLabelInput" maxlength="60" placeholder="' + (kind === 'observacoes' ? 'Ex: Sem queixas álgicas' : 'Ex: + Treino funcional') + '" style="margin-bottom:8px;">' +
       '<label style="display:block;font-size:11.5px;font-weight:600;margin-bottom:3px;">Texto inserido na evolução *</label>' +
-      '<textarea id="qsTextInput" maxlength="500" rows="2" placeholder="Ex: Realizado treino funcional com boa tolerância." style="margin-bottom:8px;"></textarea>' +
+      '<textarea id="qsTextInput" maxlength="500" rows="2" placeholder="' + (kind === 'observacoes' ? 'Ex: Paciente finalizou a sessão sem queixas e orientado.' : 'Ex: Realizado treino funcional com boa tolerância.') + '" style="margin-bottom:8px;"></textarea>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
         '<button type="button" class="btn primary small" id="qsSaveItemBtn" style="flex:1;">➕ Adicionar botão</button>' +
         '<button type="button" class="btn ghost small hidden" id="qsCancelEditBtn" style="width:auto;">Cancelar edição</button>' +
@@ -4323,7 +4330,7 @@ function openQuickShortcutsManager(kind, targetId, containerId, focusAdd){
     listEl.innerHTML = '';
 
     if(list.length === 0){
-      listEl.innerHTML = '<div style="font-size:12px;color:var(--ink-soft);text-align:center;padding:12px;">Nenhum botão cadastrado. Adicione acima ou restaure o padrão.</div>';
+      listEl.innerHTML = '<div style="font-size:12px;color:var(--ink-soft);text-align:center;padding:12px;">' + (kind === 'observacoes' ? 'Nenhuma resposta favorita cadastrada. Adicione acima para reutilizar em todas as evoluções.' : 'Nenhum botão cadastrado. Adicione acima ou restaure o padrão.') + '</div>';
       return;
     }
 
@@ -4404,6 +4411,10 @@ function openQuickShortcutsManager(kind, targetId, containerId, focusAdd){
   document.getElementById('qsCloseTopBtn').onclick = closeQuickShortcutsManager;
   document.getElementById('qsDoneBtn').onclick = closeQuickShortcutsManager;
   document.getElementById('qsCancelEditBtn').onclick = resetForm;
+  if(kind === 'observacoes'){
+    var _qsRst = document.getElementById('qsResetBtn');
+    if(_qsRst) _qsRst.style.display = 'none';
+  }
   document.getElementById('qsResetBtn').onclick = function(){
     if(!confirm('Restaurar os botões padrão originais? Seus botões personalizados serão substituídos.')) return;
     saveQuickShortcuts(kind, getQuickShortcutsDefaults(kind));
@@ -7009,8 +7020,12 @@ function openNewEvolution(preSelectPatientId, preSelectDate, preSelectHora){
       '<div id="newEvoCondutasChips" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;"></div>' +
       '<textarea id="newEvoCondutas" placeholder="Cinesioterapia, exercícios executados, mobilizações articulares, treino de marcha, eletroterapia..."></textarea>' +
 
-      '<label style="margin-top:8px;display:block;font-size:12px;font-weight:600;color:var(--ink);">Observações</label>' +
-      '<textarea id="newEvoObservacoes" placeholder="Orientações dadas à família, recomendações, intercorrências..."></textarea>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;margin-bottom:4px;gap:6px;flex-wrap:wrap;">' +
+        '<label style="margin:0;font-size:12px;font-weight:600;color:var(--ink);">Observações</label>' +
+        '<button type="button" class="btn ghost small" style="width:auto;padding:3px 8px;font-size:11px;" onclick="openQuickShortcutsManager(\'observacoes\', \'newEvoObservacoes\', \'newEvoObsChips\')">⚙️ Respostas favoritas</button>' +
+      '</div>' +
+      '<div id="newEvoObsChips" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;"></div>' +
+      '<textarea id="newEvoObservacoes" placeholder="Orientações dadas à família, recomendações, intercorrências... (se vazio: Sessão finalizada sem intercorrências)"></textarea>' +
 
       '<div class="btn-row">' +
         '<button class="btn ghost" onclick="closeModal()">Cancelar</button>' +
@@ -7021,6 +7036,7 @@ function openNewEvolution(preSelectPatientId, preSelectDate, preSelectHora){
   openModal(html);
   renderQuickShortcutChips('estado', 'newEvoEstado', 'newEvoEstadoChips');
   renderQuickShortcutChips('condutas', 'newEvoCondutas', 'newEvoCondutasChips');
+  renderQuickShortcutChips('observacoes', 'newEvoObservacoes', 'newEvoObsChips');
   updateNewEvoScheduleUI();
 }
 
@@ -7103,6 +7119,9 @@ async function submitNewEvolution(){
   var estado = document.getElementById('newEvoEstado').value.trim();
   var condutas = document.getElementById('newEvoCondutas').value.trim();
   var observacoes = document.getElementById('newEvoObservacoes') ? document.getElementById('newEvoObservacoes').value.trim() : '';
+  if(!observacoes){
+    observacoes = (typeof DEFAULT_NEW_EVO_OBS === 'string' && DEFAULT_NEW_EVO_OBS) ? DEFAULT_NEW_EVO_OBS : 'Sessão finalizada sem intercorrências';
+  }
   var autoChk = document.getElementById('newEvoAutoCheckinChk');
   var doAutoCheckin = autoChk && autoChk.checked;
   var linkedSchedId = autoChk ? autoChk.getAttribute('data-sched-id') : '';
@@ -7258,7 +7277,11 @@ function openEditEvolution(id){
       '<div id="editEvoCondutasChips" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;"></div>' +
       '<textarea id="editEvoCondutas">'+escapeHtml(ev.condutas || '')+'</textarea>' +
 
-      '<label style="margin-top:8px;display:block;">Observações</label>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;margin-bottom:4px;gap:6px;flex-wrap:wrap;">' +
+        '<label style="margin:0;font-size:12px;font-weight:600;color:var(--ink);">Observações</label>' +
+        '<button type="button" class="btn ghost small" style="width:auto;padding:3px 8px;font-size:11px;" onclick="openQuickShortcutsManager(\'observacoes\', \'editEvoObservacoes\', \'editEvoObsChips\')">⚙️ Respostas favoritas</button>' +
+      '</div>' +
+      '<div id="editEvoObsChips" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;"></div>' +
       '<textarea id="editEvoObservacoes">'+escapeHtml(ev.observacoes || '')+'</textarea>' +
 
       '<div class="btn-row">' +
@@ -7271,6 +7294,7 @@ function openEditEvolution(id){
   openModal(html);
   renderQuickShortcutChips('estado', 'editEvoEstado', 'editEvoEstadoChips');
   renderQuickShortcutChips('condutas', 'editEvoCondutas', 'editEvoCondutasChips');
+  renderQuickShortcutChips('observacoes', 'editEvoObservacoes', 'editEvoObsChips');
 }
 
 async function submitEditEvolution(id){
