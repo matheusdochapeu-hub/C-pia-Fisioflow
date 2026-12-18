@@ -147,6 +147,27 @@
   }
   .main-tab .tab-ic{width:14px;height:14px;flex-shrink:0;}
   .main-tab span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .tab-warn-badge{
+    display:inline-flex;align-items:center;justify-content:center;
+    font-size:10px;font-weight:800;line-height:1;padding:2px 5px;border-radius:999px;
+    background:#fef3c7;color:#b45309;border:1px solid #f59e0b;flex-shrink:0;
+  }
+  .evo-pending-notif-card{
+    background:linear-gradient(135deg,#fffbeb 0%,#fef3c7 100%);
+    border:1.5px solid #fcd34d;border-left:4px solid #d97706;
+    border-radius:var(--radius-sm);padding:12px 14px;margin-bottom:12px;
+    box-shadow:var(--shadow-soft);
+  }
+  .evo-pending-notif-card .bday-notif-head{color:#92400e;}
+  .evo-pending-notif-card .bday-dismiss-btn{color:#92400e;}
+  .evo-pending-notif-item{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+    background:rgba(255,255,255,0.92);border:1px solid #fde68a;border-radius:var(--radius-xs);
+    padding:7px 10px;font-size:12.5px;color:var(--ink);
+  }
+  .badge.evo-pending-badge{
+    background:#fef3c7;color:#92400e;border:1px solid #f59e0b;font-weight:700;
+  }
   .tab-bday-badge{
     display:inline-flex;align-items:center;justify-content:center;
     font-size:11px;line-height:1;padding:2px 4px;border-radius:999px;
@@ -2501,6 +2522,7 @@
       <button id="tabBtnEvolucoes" class="main-tab" onclick="switchMainTab('evolucoes')" role="tab" aria-selected="false">
         <svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
         <span>Evoluções</span>
+        <span id="evolucoesPendingTabBadge" class="tab-warn-badge hidden" title="Atendimentos com check-in sem evolução lançada"></span>
       </button>
       <button id="tabBtnFinanceiro" class="main-tab" onclick="switchMainTab('financeiro')" role="tab" aria-selected="false">
         <svg class="tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
@@ -2667,6 +2689,7 @@
 
     <!-- ABA 2: EVOLUÇÕES CLÍNICAS (PRONTUÁRIOS) -->
     <div id="tabEvolucoesView" class="tab-view hidden">
+      <div id="evoPendingBanner"></div>
       <!-- Filtro recolhido por padrão com botão expansor -->
       <div class="card evo-filter-card">
         <div style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none;" onclick="toggleEvoFilter()">
@@ -2922,6 +2945,9 @@ var exercises = [];
 var routines = [];
 var currentMonth = new Date();
 var AGENDA_VIEW_MODE_KEY = 'ff_agenda_view_mode';
+var DEFAULT_CAL_MONTH_START = 1;
+var DEFAULT_CAL_WEEK_START = 1;
+var CAL_MONTH_START_KEY = 'ff_cal_month_start';
 var CAL_WEEK_START_KEY = 'ff_cal_week_start';
 var agendaMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
 var agendaAnchorDate = isoDate(new Date());
@@ -6871,6 +6897,7 @@ function getFilteredEvolutions(){
 }
 
 function renderEvolutionsTab(){
+  if(typeof renderPendingEvolutionsBanner === 'function') renderPendingEvolutionsBanner();
   var container = document.getElementById('evosFeedContainer');
   if(!container) return;
 
@@ -7104,6 +7131,7 @@ async function submitNewEvolution(){
   saveLocalEvolutions();
   populateEvolutionsFilters();
   renderEvolutionsTab();
+  if(typeof renderAgendaTab === 'function') renderAgendaTab();
   closeModal();
 
   if(doAutoCheckin){
@@ -7298,6 +7326,7 @@ async function deleteEvolution(id){
   evolutions.splice(idx, 1);
   saveLocalEvolutions();
   renderEvolutionsTab();
+  if(typeof renderAgendaTab === 'function') renderAgendaTab();
   closeModal();
   showToast('Evolução excluída.', 'ok');
 
@@ -10876,10 +10905,10 @@ function renderWorkCalendar(){
     }
   });
 
-  var weekStart = getCalendarWeekStart();
-  var dows = getOrderedWeekdays(weekStart, 'narrow');
+  var monthStart = getCalendarMonthStart();
+  var dows = getOrderedWeekdays(monthStart, 'narrow');
   var html = dows.map(function(d){ return '<div style="font-weight:700;color:var(--ink-soft);padding:4px 0;">'+d+'</div>'; }).join('');
-  var firstDow = getMonthLeadingBlanks(y, m, weekStart);
+  var firstDow = getMonthLeadingBlanks(y, m, monthStart);
   var daysInMonth = new Date(y, m+1, 0).getDate();
   var today = new Date();
 
@@ -11855,8 +11884,10 @@ function openCalendarSettingsModal(isFirstTime){
       '<input id="modalCalendarIdInput" type="email" placeholder="Ex: seuemail@gmail.com" value="' + escapeHtml(calId) + '" autocomplete="email">' +
 
       '<div class="form-section-title" style="margin-top:16px;">🗓️ Formato do Calendário</div>' +
-      '<label>Primeiro dia da semana</label>' +
-      '<select id="modalCalWeekStartSelect">' + buildWeekStartSelectOptions(getCalendarWeekStart()) + '</select>' +
+      '<label>Calendário Mensal começa em</label>' +
+      '<select id="modalCalMonthStartSelect">' + buildWeekStartSelectOptions(getCalendarMonthStart(), DEFAULT_CAL_MONTH_START) + '</select>' +
+      '<label>Visão Semanal / Diária começa em</label>' +
+      '<select id="modalCalWeekStartSelect">' + buildWeekStartSelectOptions(getCalendarWeekStart(), DEFAULT_CAL_WEEK_START) + '</select>' +
 
       '<div class="form-section-title" style="margin-top:16px;">🚗 Parâmetros de Rota e Combustível</div>' +
       '<label>Seu Endereço Base (Casa / Consultório)</label>' +
@@ -11976,8 +12007,10 @@ function saveCalendarSettings(){
   var kmlVal = (kmlInp && parseFloat(kmlInp.value) > 0) ? parseFloat(kmlInp.value) : DEFAULT_CAR_KM_PER_LITER;
   var gasInp = document.getElementById('modalGasPriceInput');
   var gasVal = (gasInp && parseFloat(gasInp.value) > 0) ? parseFloat(gasInp.value) : DEFAULT_GAS_PRICE;
+  var monthStartInp = document.getElementById('modalCalMonthStartSelect');
+  var monthStartVal = monthStartInp ? normalizeWeekStartDay(monthStartInp.value, DEFAULT_CAL_MONTH_START) : getCalendarMonthStart();
   var weekStartInp = document.getElementById('modalCalWeekStartSelect');
-  var weekStartVal = weekStartInp ? normalizeWeekStartDay(weekStartInp.value) : getCalendarWeekStart();
+  var weekStartVal = weekStartInp ? normalizeWeekStartDay(weekStartInp.value, DEFAULT_CAL_WEEK_START) : getCalendarWeekStart();
 
   try{
     if(calId) localStorage.setItem('ff_calendar_id', calId);
@@ -11985,6 +12018,7 @@ function saveCalendarSettings(){
     localStorage.setItem('ff_home_address', homeAddr);
     localStorage.setItem('ff_car_kml', String(kmlVal));
     localStorage.setItem('ff_gas_price', String(gasVal));
+    localStorage.setItem(CAL_MONTH_START_KEY, String(monthStartVal));
     localStorage.setItem(CAL_WEEK_START_KEY, String(weekStartVal));
   }catch(e){}
   if(config){
@@ -11992,6 +12026,7 @@ function saveCalendarSettings(){
     config.homeAddress = homeAddr;
     config.carKmPerLiter = kmlVal;
     config.gasPrice = gasVal;
+    config.calMonthStart = monthStartVal;
     config.calWeekStart = weekStartVal;
     try{ localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); }catch(e){}
   }
@@ -12643,31 +12678,59 @@ function populateAgendaFilters(){
   sel.value = cur;
 }
 
-function normalizeWeekStartDay(val){
+function normalizeWeekStartDay(val, fallback){
   var n = parseInt(val, 10);
-  return (!isNaN(n) && n >= 0 && n <= 6) ? n : 1;
+  if(!isNaN(n) && n >= 0 && n <= 6) return n;
+  return (typeof fallback === 'number' && fallback >= 0 && fallback <= 6) ? fallback : DEFAULT_CAL_WEEK_START;
+}
+
+function getCalendarMonthStart(){
+  try{
+    var raw = localStorage.getItem(CAL_MONTH_START_KEY);
+    if(raw !== null && raw !== '') return normalizeWeekStartDay(raw, DEFAULT_CAL_MONTH_START);
+  }catch(e){}
+  if(config && typeof config.calMonthStart !== 'undefined' && config.calMonthStart !== null && config.calMonthStart !== ''){
+    return normalizeWeekStartDay(config.calMonthStart, DEFAULT_CAL_MONTH_START);
+  }
+  return DEFAULT_CAL_MONTH_START;
+}
+
+function setCalendarMonthStart(dow, skipRender){
+  var clean = normalizeWeekStartDay(dow, DEFAULT_CAL_MONTH_START);
+  try{ localStorage.setItem(CAL_MONTH_START_KEY, String(clean)); }catch(e){}
+  if(config){
+    config.calMonthStart = clean;
+    try{ localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); }catch(e){}
+  }
+  if(!skipRender){
+    if(typeof renderAgendaTab === 'function') renderAgendaTab();
+    if(typeof renderWorkCalendar === 'function' && document.getElementById('calGrid')) renderWorkCalendar();
+  }
+  return clean;
 }
 
 function getCalendarWeekStart(){
   try{
     var raw = localStorage.getItem(CAL_WEEK_START_KEY);
-    if(raw !== null && raw !== '') return normalizeWeekStartDay(raw);
+    if(raw !== null && raw !== '') return normalizeWeekStartDay(raw, DEFAULT_CAL_WEEK_START);
   }catch(e){}
   if(config && typeof config.calWeekStart !== 'undefined' && config.calWeekStart !== null && config.calWeekStart !== ''){
-    return normalizeWeekStartDay(config.calWeekStart);
+    return normalizeWeekStartDay(config.calWeekStart, DEFAULT_CAL_WEEK_START);
   }
-  return 1; // Padrão: Segunda-feira -> Domingo
+  return DEFAULT_CAL_WEEK_START;
 }
 
-function setCalendarWeekStart(dow){
-  var clean = normalizeWeekStartDay(dow);
+function setCalendarWeekStart(dow, skipRender){
+  var clean = normalizeWeekStartDay(dow, DEFAULT_CAL_WEEK_START);
   try{ localStorage.setItem(CAL_WEEK_START_KEY, String(clean)); }catch(e){}
   if(config){
     config.calWeekStart = clean;
     try{ localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); }catch(e){}
   }
-  if(typeof renderAgendaTab === 'function') renderAgendaTab();
-  if(typeof renderWorkCalendar === 'function' && document.getElementById('calGrid')) renderWorkCalendar();
+  if(!skipRender){
+    if(typeof renderAgendaTab === 'function') renderAgendaTab();
+    if(typeof renderWorkCalendar === 'function' && document.getElementById('calGrid')) renderWorkCalendar();
+  }
   return clean;
 }
 
@@ -12726,13 +12789,14 @@ function getWeekStartRangeShortLabel(weekStart){
   return shortNames[start] + '→' + shortNames[(start + 6) % 7];
 }
 
-function buildWeekStartSelectOptions(currentStart){
-  var cur = normalizeWeekStartDay(currentStart);
+function buildWeekStartSelectOptions(currentStart, defaultDay){
+  var defDay = (typeof defaultDay === 'number' && defaultDay >= 0 && defaultDay <= 6) ? defaultDay : DEFAULT_CAL_WEEK_START;
+  var cur = normalizeWeekStartDay(currentStart, defDay);
   var fullNames = ['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
-  var order = [1, 0, 2, 3, 4, 5, 6];
+  var order = defDay === 0 ? [0, 1, 2, 3, 4, 5, 6] : [1, 0, 2, 3, 4, 5, 6];
   return order.map(function(d){
     var end = (d + 6) % 7;
-    var suffix = d === 1 ? ' (Padrão)' : '';
+    var suffix = d === defDay ? ' (Padrão)' : '';
     return '<option value="' + d + '"' + (cur === d ? ' selected' : '') + '>' +
       fullNames[d] + ' a ' + fullNames[end] + suffix +
     '</option>';
@@ -12740,43 +12804,41 @@ function buildWeekStartSelectOptions(currentStart){
 }
 
 function openWeekStartSettingsModal(){
-  var cur = getCalendarWeekStart();
-  var isMon = (cur === 1);
-  var isSun = (cur === 0);
-  var isCustom = !isMon && !isSun;
-  var previewSeq = getOrderedWeekdays(cur, 'short').join(' · ');
+  var curM = getCalendarMonthStart();
+  var curW = getCalendarWeekStart();
+  var mPreview = getOrderedWeekdays(curM, 'short').join(' · ');
+  var wPreview = getOrderedWeekdays(curW, 'short').join(' · ');
   var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
     '<div class="modal">' +
       '<div class="grabber"></div>' +
-      '<h2>⚙️ Formato do Calendário</h2>' +
+      '<h2>⚙️ Formato dos Calendários</h2>' +
       '<p style="font-size:12.5px;color:var(--ink-soft);margin-bottom:14px;line-height:1.45;">' +
-        'Escolha em qual dia a semana começa nos calendários do app (Mês, Semana, Dia e Relatórios).' +
+        'Configure separadamente o dia inicial do <strong>Calendário Mensal</strong> e da <strong>Visão Semanal / Diária</strong>.' +
       '</p>' +
-      '<div class="week-start-opt' + (isMon ? ' active' : '') + '" id="wsOptMon" onclick="selectWeekStartPreset(1)">' +
-        '<div>' +
-          '<div class="week-start-opt-title">Segunda a Domingo <span style="font-size:10.5px;font-weight:700;color:var(--primary);">(Padrão)</span></div>' +
-          '<div class="week-start-opt-sub">Seg · Ter · Qua · Qui · Sex · Sáb · Dom</div>' +
+      '<div style="background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-sm);padding:12px;margin-bottom:12px;">' +
+        '<div style="font-size:12.5px;font-weight:800;color:var(--primary-deep);margin-bottom:6px;">📅 Calendário Mensal (Mês &amp; Relatórios)</div>' +
+        '<div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">' +
+          '<button type="button" class="btn small ' + (curM === 0 ? 'primary' : 'ghost') + '" id="wsMonthBtnSun" style="width:auto;flex:1;" onclick="selectCalendarStartPreset(\'month\', 0)">Dom→Sáb' + (DEFAULT_CAL_MONTH_START === 0 ? ' (Padrão)' : '') + '</button>' +
+          '<button type="button" class="btn small ' + (curM === 1 ? 'primary' : 'ghost') + '" id="wsMonthBtnMon" style="width:auto;flex:1;" onclick="selectCalendarStartPreset(\'month\', 1)">Seg→Dom' + (DEFAULT_CAL_MONTH_START === 1 ? ' (Padrão)' : '') + '</button>' +
         '</div>' +
-        '<span style="font-size:16px;">' + (isMon ? '●' : '○') + '</span>' +
-      '</div>' +
-      '<div class="week-start-opt' + (isSun ? ' active' : '') + '" id="wsOptSun" onclick="selectWeekStartPreset(0)">' +
-        '<div>' +
-          '<div class="week-start-opt-title">Domingo a Sábado</div>' +
-          '<div class="week-start-opt-sub">Dom · Seg · Ter · Qua · Qui · Sex · Sáb</div>' +
-        '</div>' +
-        '<span style="font-size:16px;">' + (isSun ? '●' : '○') + '</span>' +
-      '</div>' +
-      '<div class="week-start-opt' + (isCustom ? ' active' : '') + '" id="wsOptCustom" style="flex-direction:column;align-items:stretch;cursor:default;">' +
-        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
-          '<div class="week-start-opt-title">Outro dia personalizado</div>' +
-          '<span id="wsCustomBullet" style="font-size:16px;">' + (isCustom ? '●' : '○') + '</span>' +
-        '</div>' +
-        '<select id="wsCustomSelect" onchange="previewCustomWeekStart(this.value)" style="margin-top:8px;">' +
-          buildWeekStartSelectOptions(cur) +
+        '<select id="wsMonthSelect" onchange="previewCustomCalendarStart(\'month\', this.value)">' +
+          buildWeekStartSelectOptions(curM, DEFAULT_CAL_MONTH_START) +
         '</select>' +
-        '<div id="wsPreviewSeq" class="week-start-opt-sub" style="margin-top:6px;">Ordem: ' + escapeHtml(previewSeq) + '</div>' +
+        '<div id="wsMonthPreviewSeq" class="week-start-opt-sub" style="margin-top:6px;">Ordem mensal: ' + escapeHtml(mPreview) + '</div>' +
       '</div>' +
-      '<input type="hidden" id="wsSelectedVal" value="' + cur + '">' +
+      '<div style="background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-sm);padding:12px;margin-bottom:12px;">' +
+        '<div style="font-size:12.5px;font-weight:800;color:var(--primary-deep);margin-bottom:6px;">📆 Visão Semanal &amp; Diária (Semana / Dia)</div>' +
+        '<div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">' +
+          '<button type="button" class="btn small ' + (curW === 1 ? 'primary' : 'ghost') + '" id="wsWeekBtnMon" style="width:auto;flex:1;" onclick="selectCalendarStartPreset(\'week\', 1)">Seg→Dom' + (DEFAULT_CAL_WEEK_START === 1 ? ' (Padrão)' : '') + '</button>' +
+          '<button type="button" class="btn small ' + (curW === 0 ? 'primary' : 'ghost') + '" id="wsWeekBtnSun" style="width:auto;flex:1;" onclick="selectCalendarStartPreset(\'week\', 0)">Dom→Sáb' + (DEFAULT_CAL_WEEK_START === 0 ? ' (Padrão)' : '') + '</button>' +
+        '</div>' +
+        '<select id="wsWeekSelect" onchange="previewCustomCalendarStart(\'week\', this.value)">' +
+          buildWeekStartSelectOptions(curW, DEFAULT_CAL_WEEK_START) +
+        '</select>' +
+        '<div id="wsWeekPreviewSeq" class="week-start-opt-sub" style="margin-top:6px;">Ordem semanal: ' + escapeHtml(wPreview) + '</div>' +
+      '</div>' +
+      '<input type="hidden" id="wsMonthSelectedVal" value="' + curM + '">' +
+      '<input type="hidden" id="wsWeekSelectedVal" value="' + curW + '">' +
       '<div class="btn-row" style="margin-top:14px;">' +
         '<button type="button" class="btn ghost" onclick="closeModal()">Cancelar</button>' +
         '<button type="button" class="btn primary" style="flex:1;" onclick="applyWeekStartSettingsModal()">Salvar Formato</button>' +
@@ -12786,54 +12848,48 @@ function openWeekStartSettingsModal(){
   openModal(html);
 }
 
-function selectWeekStartPreset(dow){
-  var val = normalizeWeekStartDay(dow);
-  var hid = document.getElementById('wsSelectedVal');
+function selectCalendarStartPreset(scope, dow){
+  var val = normalizeWeekStartDay(dow, scope === 'month' ? DEFAULT_CAL_MONTH_START : DEFAULT_CAL_WEEK_START);
+  var hid = document.getElementById(scope === 'month' ? 'wsMonthSelectedVal' : 'wsWeekSelectedVal');
   if(hid) hid.value = String(val);
-  var sel = document.getElementById('wsCustomSelect');
+  var sel = document.getElementById(scope === 'month' ? 'wsMonthSelect' : 'wsWeekSelect');
   if(sel) sel.value = String(val);
-  updateWeekStartModalUI(val);
+  updateWeekStartModalScopeUI(scope, val);
 }
 
-function previewCustomWeekStart(dow){
-  var val = normalizeWeekStartDay(dow);
-  var hid = document.getElementById('wsSelectedVal');
+function previewCustomCalendarStart(scope, dow){
+  var val = normalizeWeekStartDay(dow, scope === 'month' ? DEFAULT_CAL_MONTH_START : DEFAULT_CAL_WEEK_START);
+  var hid = document.getElementById(scope === 'month' ? 'wsMonthSelectedVal' : 'wsWeekSelectedVal');
   if(hid) hid.value = String(val);
-  updateWeekStartModalUI(val);
+  updateWeekStartModalScopeUI(scope, val);
 }
 
-function updateWeekStartModalUI(val){
-  var mon = document.getElementById('wsOptMon');
-  var sun = document.getElementById('wsOptSun');
-  var cus = document.getElementById('wsOptCustom');
-  var cusBul = document.getElementById('wsCustomBullet');
-  var prev = document.getElementById('wsPreviewSeq');
-  var isMon = (val === 1);
-  var isSun = (val === 0);
-  var isCustom = !isMon && !isSun;
-  if(mon){
-    mon.classList.toggle('active', isMon);
-    var sp1 = mon.querySelector('span:last-child');
-    if(sp1) sp1.textContent = isMon ? '●' : '○';
-  }
-  if(sun){
-    sun.classList.toggle('active', isSun);
-    var sp2 = sun.querySelector('span:last-child');
-    if(sp2) sp2.textContent = isSun ? '●' : '○';
-  }
-  if(cus) cus.classList.toggle('active', isCustom);
-  if(cusBul) cusBul.textContent = isCustom ? '●' : '○';
-  if(prev) prev.textContent = 'Ordem: ' + getOrderedWeekdays(val, 'short').join(' · ');
+function updateWeekStartModalScopeUI(scope, val){
+  var isMonth = (scope === 'month');
+  var btnSun = document.getElementById(isMonth ? 'wsMonthBtnSun' : 'wsWeekBtnSun');
+  var btnMon = document.getElementById(isMonth ? 'wsMonthBtnMon' : 'wsWeekBtnMon');
+  var prev = document.getElementById(isMonth ? 'wsMonthPreviewSeq' : 'wsWeekPreviewSeq');
+  if(btnSun) btnSun.className = 'btn small ' + (val === 0 ? 'primary' : 'ghost');
+  if(btnMon) btnMon.className = 'btn small ' + (val === 1 ? 'primary' : 'ghost');
+  if(prev) prev.textContent = (isMonth ? 'Ordem mensal: ' : 'Ordem semanal: ') + getOrderedWeekdays(val, 'short').join(' · ');
 }
+
+function selectWeekStartPreset(dow){ selectCalendarStartPreset('week', dow); }
+function previewCustomWeekStart(dow){ previewCustomCalendarStart('week', dow); }
 
 function applyWeekStartSettingsModal(){
-  var hid = document.getElementById('wsSelectedVal');
-  var val = normalizeWeekStartDay(hid ? hid.value : 1);
-  setCalendarWeekStart(val);
+  var mHid = document.getElementById('wsMonthSelectedVal');
+  var wHid = document.getElementById('wsWeekSelectedVal');
+  var mVal = normalizeWeekStartDay(mHid ? mHid.value : DEFAULT_CAL_MONTH_START, DEFAULT_CAL_MONTH_START);
+  var wVal = normalizeWeekStartDay(wHid ? wHid.value : DEFAULT_CAL_WEEK_START, DEFAULT_CAL_WEEK_START);
+  setCalendarMonthStart(mVal, true);
+  setCalendarWeekStart(wVal, true);
+  if(typeof renderAgendaTab === 'function') renderAgendaTab();
+  if(typeof renderWorkCalendar === 'function' && document.getElementById('calGrid')) renderWorkCalendar();
   closeModal();
-  var fullNames = ['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
+  var shortNames = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
   if(typeof showToast === 'function'){
-    showToast('Calendário atualizado: semana começa em ' + fullNames[val] + '.', 'ok');
+    showToast('Calendário salvo! Mensal: ' + shortNames[mVal] + ' · Semanal: ' + shortNames[wVal] + '.', 'ok');
   }
 }
 
@@ -13204,6 +13260,154 @@ function renderBirthdayNotifItemHtml(entry){
   '</div>';
 }
 
+var PENDING_EVO_LOOKBACK_DAYS = 30;
+
+function evolutionMatchesSchedulePatient(ev, sc, pObj){
+  if(!ev) return false;
+  var evPid = String(ev.pacienteId || '').trim();
+  var scPid = String((pObj && pObj.id) || (sc && sc.pacienteId) || '').trim();
+  if(evPid && scPid && evPid === scPid) return true;
+  var evName = (typeof normName === 'function') ? normName(ev.pacienteNome || '') : String(ev.pacienteNome || '').trim().toLowerCase();
+  if(!evName) return false;
+  if(pObj){
+    var candidates = [pObj.nome, pObj.nomeFantasia, pObj.oldNome];
+    for(var i = 0; i < candidates.length; i++){
+      var cand = (typeof normName === 'function') ? normName(candidates[i] || '') : String(candidates[i] || '').trim().toLowerCase();
+      if(cand && cand === evName) return true;
+    }
+  }
+  if(sc && sc.pacienteNome){
+    var scName = (typeof normName === 'function') ? normName(sc.pacienteNome) : String(sc.pacienteNome).trim().toLowerCase();
+    if(scName && scName === evName) return true;
+  }
+  return false;
+}
+
+function buildPendingEvolutionIdSet(allAgendaItems){
+  var pendingIds = {};
+  var pendingItems = [];
+  var sourceItems = Array.isArray(allAgendaItems)
+    ? allAgendaItems
+    : (typeof getEffectiveAgendaSchedules === 'function' ? getEffectiveAgendaSchedules() : []);
+  var evoPool = (typeof evolutions !== 'undefined' && Array.isArray(evolutions)) ? evolutions : [];
+
+  var evosByDate = {};
+  evoPool.forEach(function(ev){
+    if(!ev || !ev.data) return;
+    var dKey = String(ev.data).slice(0, 10);
+    if(!evosByDate[dKey]) evosByDate[dKey] = [];
+    evosByDate[dKey].push({ ev: ev, used: false });
+  });
+
+  var realized = (sourceItems || []).filter(function(sc){
+    if(!sc || !sc.data || sc.status !== 'Realizado') return false;
+    if(typeof isBlockSchedule === 'function' && isBlockSchedule(sc)) return false;
+    return true;
+  }).slice().sort(function(a, b){
+    var cmpD = String(a.data || '').localeCompare(String(b.data || ''));
+    if(cmpD !== 0) return cmpD;
+    return String(a.hora || '').localeCompare(String(b.hora || ''));
+  });
+
+  realized.forEach(function(sc){
+    var dKey = String(sc.data).slice(0, 10);
+    var dayPool = evosByDate[dKey] || [];
+    var pObj = (typeof getSchedulePatientObj === 'function') ? getSchedulePatientObj(sc) : null;
+    var scHora = String(sc.hora || '').slice(0, 5);
+    var matchedIdx = -1;
+
+    for(var i = 0; i < dayPool.length; i++){
+      if(dayPool[i].used) continue;
+      if(!evolutionMatchesSchedulePatient(dayPool[i].ev, sc, pObj)) continue;
+      var evHora = String(dayPool[i].ev.hora || '').slice(0, 5);
+      if(scHora && evHora && scHora === evHora){
+        matchedIdx = i;
+        break;
+      }
+      if(matchedIdx === -1) matchedIdx = i;
+    }
+
+    if(matchedIdx > -1){
+      dayPool[matchedIdx].used = true;
+    } else {
+      pendingIds[sc.id] = true;
+      pendingItems.push({
+        scheduleId: sc.id,
+        patientId: (pObj && pObj.id) ? pObj.id : (sc.pacienteId || ''),
+        displayName: (typeof getSchedulePatientDisplayName === 'function') ? getSchedulePatientDisplayName(sc) : (sc.pacienteNome || 'Paciente'),
+        data: dKey,
+        hora: sc.hora || '',
+        isFromEntry: !!sc._fromEntry
+      });
+    }
+  });
+
+  return { pendingIds: pendingIds, pendingItems: pendingItems };
+}
+
+function getRecentPendingEvolutions(daysBack){
+  var lookback = (typeof daysBack === 'number' && daysBack > 0) ? daysBack : PENDING_EVO_LOOKBACK_DAYS;
+  var now = new Date();
+  var todayIso = isoDate(now);
+  var cutoffDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - lookback, 12, 0, 0);
+  var cutoffIso = isoDate(cutoffDate);
+  var built = buildPendingEvolutionIdSet();
+
+  return (built.pendingItems || []).filter(function(item){
+    return item.data >= cutoffIso && item.data <= todayIso;
+  }).sort(function(a, b){
+    var cmpD = String(b.data || '').localeCompare(String(a.data || ''));
+    if(cmpD !== 0) return cmpD;
+    return String(b.hora || '').localeCompare(String(a.hora || ''));
+  });
+}
+
+function renderPendingEvolutionsBanner(pendingList){
+  var list = Array.isArray(pendingList) ? pendingList : getRecentPendingEvolutions(PENDING_EVO_LOOKBACK_DAYS);
+
+  var tabBadge = document.getElementById('evolucoesPendingTabBadge');
+  if(tabBadge){
+    if(list.length > 0){
+      tabBadge.textContent = String(list.length);
+      tabBadge.title = list.length + ' atendimento(s) com check-in sem evolução lançada';
+      tabBadge.classList.remove('hidden');
+    } else {
+      tabBadge.textContent = '';
+      tabBadge.classList.add('hidden');
+    }
+  }
+
+  var evoBanner = document.getElementById('evoPendingBanner');
+  if(!evoBanner) return;
+  if(list.length === 0){
+    evoBanner.innerHTML = '';
+    return;
+  }
+
+  var topItems = list.slice(0, 6);
+  var extraCount = list.length - topItems.length;
+  evoBanner.innerHTML =
+    '<div class="evo-pending-notif-card">' +
+      '<div class="bday-notif-head">' +
+        '<span>⚠️ Evoluções pendentes (check-in sem evolução)</span>' +
+        '<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#fde68a;color:#92400e;">' + list.length + '</span>' +
+      '</div>' +
+      '<div class="bday-notif-list">' +
+        topItems.map(function(item){
+          var safePid = escapeHtml(item.patientId || '').replace(/'/g, "\\'");
+          return '<div class="evo-pending-notif-item">' +
+            '<div style="min-width:0;flex:1;">' +
+              '<div style="font-weight:800;color:#92400e;">' + escapeHtml(item.displayName) + '</div>' +
+              '<div style="font-size:11.5px;color:#b45309;margin-top:2px;">📅 ' + formatDateBR(item.data) + (item.hora ? ' às ' + escapeHtml(item.hora) : '') + '</div>' +
+            '</div>' +
+            '<button type="button" class="btn small accent" style="width:auto;padding:5px 10px;font-size:11px;flex-shrink:0;" onclick="openNewEvolution(\''+safePid+'\', \''+escapeHtml(item.data)+'\', \''+escapeHtml(item.hora)+'\')">🩺 Lançar evolução</button>' +
+          '</div>';
+        }).join('') +
+      '</div>' +
+      (extraCount > 0 ? '<div style="margin-top:6px;font-size:11px;color:#92400e;font-weight:600;">+ ' + extraCount + ' outro(s) atendimento(s) pendente(s) nos últimos ' + PENDING_EVO_LOOKBACK_DAYS + ' dias.</div>' : '') +
+    '</div>';
+}
+
 var BDAY_DISMISSED_STORAGE_KEY = 'ff_dismissed_bday_notifs_v1';
 var _lastRenderedBdayNotifs = {};
 
@@ -13388,10 +13592,55 @@ function renderAgendaBirthdayNotification(){
 
   updateShowNotificationsButton(dismissed);
 
+  var pendingEvos = (typeof getRecentPendingEvolutions === 'function') ? getRecentPendingEvolutions(PENDING_EVO_LOOKBACK_DAYS) : [];
+  if(typeof renderPendingEvolutionsBanner === 'function') renderPendingEvolutionsBanner(pendingEvos);
+
+  if(pendingEvos.length > 0){
+    _lastRenderedBdayNotifs['pending_evos'] = {
+      id: 'pending_evos',
+      title: 'Evoluções pendentes (' + pendingEvos.length + ')',
+      subtitle: pendingEvos.slice(0, 4).map(function(it){
+        return it.displayName + ' (' + formatDateBR(it.data).slice(0, 5) + ')';
+      }).join(', ')
+    };
+  } else if(dismissed['pending_evos']){
+    delete dismissed['pending_evos'];
+    saveDismissedBirthdayNotifs(dismissed);
+    updateShowNotificationsButton(dismissed);
+  }
+
   var banner = document.getElementById('agendaBirthdayBanner');
   if(!banner) return;
 
   var blocks = [];
+  if(pendingEvos.length > 0 && !dismissed['pending_evos']){
+    var topPending = pendingEvos.slice(0, 5);
+    var extraPend = pendingEvos.length - topPending.length;
+    blocks.push(
+      '<div class="evo-pending-notif-card">' +
+        '<div class="bday-notif-head">' +
+          '<span>⚠️ Notificação: Evoluções pendentes (check-in sem evolução)</span>' +
+          '<div style="display:flex;align-items:center;gap:6px;">' +
+            '<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#fde68a;color:#92400e;">' + pendingEvos.length + '</span>' +
+            '<button type="button" class="bday-dismiss-btn" onclick="dismissBirthdayNotification(\'pending_evos\')" title="Fechar esta notificação" aria-label="Fechar notificação">&#10005;</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="bday-notif-list">' +
+          topPending.map(function(item){
+            var safePid = escapeHtml(item.patientId || '').replace(/'/g, "\\'");
+            return '<div class="evo-pending-notif-item">' +
+              '<div style="min-width:0;flex:1;">' +
+                '<div style="font-weight:800;color:#92400e;">🩺 ' + escapeHtml(item.displayName) + '</div>' +
+                '<div style="font-size:11.5px;color:#b45309;margin-top:2px;">Check-in em ' + formatDateBR(item.data) + (item.hora ? ' às ' + escapeHtml(item.hora) : '') + '</div>' +
+              '</div>' +
+              '<button type="button" class="btn small accent" style="width:auto;padding:4px 9px;font-size:11px;flex-shrink:0;" onclick="openNewEvolution(\''+safePid+'\', \''+escapeHtml(item.data)+'\', \''+escapeHtml(item.hora)+'\')">🩺 Evoluir</button>' +
+            '</div>';
+          }).join('') +
+        '</div>' +
+        (extraPend > 0 ? '<div style="margin-top:6px;font-size:11px;color:#92400e;font-weight:600;">+ ' + extraPend + ' outra(s) evolução(ões) pendente(s) na aba Evoluções.</div>' : '') +
+      '</div>'
+    );
+  }
   if(currentWeekBdays.length > 0 && !dismissed[currentWeekId]){
     blocks.push(
       '<div class="bday-notif-card">' +
@@ -13529,9 +13778,16 @@ function renderAgendaTab(){
   if(btnWeek){ btnWeek.classList.toggle('active', viewMode === 'week'); btnWeek.setAttribute('aria-selected', viewMode === 'week' ? 'true' : 'false'); }
   if(btnDay){ btnDay.classList.toggle('active', viewMode === 'day'); btnDay.setAttribute('aria-selected', viewMode === 'day' ? 'true' : 'false'); }
 
+  var monthStart = getCalendarMonthStart();
   var wsBtn = document.getElementById('agendaWeekStartBtn');
   if(wsBtn){
-    wsBtn.textContent = '⚙ ' + getWeekStartRangeShortLabel(weekStart);
+    if(viewMode === 'month'){
+      wsBtn.textContent = '⚙ Mês: ' + getWeekStartRangeShortLabel(monthStart);
+      wsBtn.title = 'Configurar separadamente início do Calendário Mensal e da Semana';
+    } else {
+      wsBtn.textContent = '⚙ Sem: ' + getWeekStartRangeShortLabel(weekStart);
+      wsBtn.title = 'Configurar separadamente início do Calendário Mensal e da Semana';
+    }
   }
 
   var scopeBtn = document.getElementById('agendaToggleScopeBtn');
@@ -13739,6 +13995,9 @@ function renderAgendaTab(){
   }
 
   var diasSemanaCurto = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  var pendingEvoSet = (typeof buildPendingEvolutionIdSet === 'function')
+    ? (buildPendingEvolutionIdSet(allAgendaItems).pendingIds || {})
+    : {};
   var hiddenFin = isFinancialsHidden();
   var routePairsToLoad = [];
 
@@ -13815,9 +14074,13 @@ function renderAgendaTab(){
       }
     }
 
+    var hasPendingEvo = (st === 'Realizado' && !!pendingEvoSet[sc.id]);
     var statusBadgeHtml = '';
     if(st === 'Realizado'){
-      statusBadgeHtml = '<span class="badge pago">✓ Realizado</span>';
+      statusBadgeHtml = '<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end;">' +
+        '<span class="badge pago">✓ Realizado</span>' +
+        (hasPendingEvo ? '<span class="badge evo-pending-badge" title="Check-in confirmado, mas ainda sem evolução clínica lançada nesta data">⚠️ Sem evolução</span>' : '') +
+      '</div>';
     } else if(st === 'Cancelado'){
       statusBadgeHtml = '<span class="badge" style="background:#FBE6E4;color:var(--err);">✕ Cancelado</span>';
     } else {
@@ -13909,12 +14172,12 @@ function renderAgendaCalendar(year, month, monthSchedules){
     }
   });
 
-  var weekStart = getCalendarWeekStart();
-  var firstDay = getMonthLeadingBlanks(year, month, weekStart);
+  var monthStart = getCalendarMonthStart();
+  var firstDay = getMonthLeadingBlanks(year, month, monthStart);
   var daysInMonth = new Date(year, month + 1, 0).getDate();
   var todayIso = isoDate(new Date());
 
-  var dows = getOrderedWeekdays(weekStart, 'short');
+  var dows = getOrderedWeekdays(monthStart, 'short');
   var html = '<div class="cal-grid">';
   dows.forEach(function(d){ html += '<div class="cal-dow">'+d+'</div>'; });
 
