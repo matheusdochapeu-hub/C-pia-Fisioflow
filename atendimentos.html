@@ -14058,7 +14058,26 @@ function renderAgendaTab(){
     '</div>';
   }).join('');
 
-  var focusDayIso = agendaAnchorDate || isoDate(new Date());
+  var todayRealIso = isoDate(new Date());
+  var focusDayIso = agendaAnchorDate || todayRealIso;
+  var todaySchedules = [];
+  if(viewMode === 'month'){
+    todaySchedules = patientFilteredItems.filter(function(sc){
+      if(sc.data !== todayRealIso) return false;
+      if(filterStatus){
+        if(filterStatus === 'Ausência'){
+          var isAbsT = sc.status === 'Ausência' || sc.pacienteId === '__BLOQUEIO__' || sc.status === 'Férias' || sc.tipo === 'Bloqueio';
+          if(!isAbsT) return false;
+        } else if(sc.status !== filterStatus){
+          return false;
+        }
+      }
+      return true;
+    }).sort(function(a, b){
+      return String(a.hora || '').localeCompare(String(b.hora || ''));
+    });
+  }
+
   var headerEl = document.getElementById('agendaDayHeader');
   if(headerEl){
     if(viewMode === 'day'){
@@ -14077,8 +14096,8 @@ function renderAgendaTab(){
       '</div>';
     } else {
       headerEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
-        '<span>📅 Mês de <strong>' + escapeHtml(periodLabel) + '</strong> (' + totalCount + ' ' + (totalCount === 1 ? 'atendimento' : 'atendimentos') + ')</span>' +
-        '<span style="font-size:11px;font-weight:500;color:var(--ink-faint);">Toque em um dia acima para ver horários e rotas</span>' +
+        '<span>📅 Pacientes de hoje <strong>(' + formatDateBR(todayRealIso) + ')</strong> (' + todaySchedules.length + ')</span>' +
+        '<span style="font-size:11px;font-weight:500;color:var(--ink-faint);">Rotas apenas no Calendário Diário · Toque em um dia acima</span>' +
       '</div>';
     }
   }
@@ -14086,11 +14105,11 @@ function renderAgendaTab(){
   var listEl = document.getElementById('agendaDayList');
   if(!listEl) return;
 
-  if(viewMode !== 'day'){
+  if(viewMode === 'week'){
     listEl.innerHTML =
       '<div class="card" style="padding:14px 16px;text-align:center;background:var(--surface);border:1px dashed var(--line-strong);">' +
         '<div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:10px;line-height:1.45;">' +
-          'No calendário <strong>' + (viewMode === 'week' ? 'Semanal' : 'Mensal') + '</strong>, horários e rotas ficam ocultos para manter a visão limpa.<br>' +
+          'No calendário <strong>Semanal</strong>, horários e rotas ficam ocultos para manter a visão limpa.<br>' +
           'Toque em um dia no calendário acima ou abra o <strong>Calendário Diário</strong> para ver os atendimentos e rotas do dia.' +
         '</div>' +
         '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">' +
@@ -14099,6 +14118,25 @@ function renderAgendaTab(){
         '</div>' +
       '</div>';
     return;
+  }
+
+  if(viewMode === 'month'){
+    if(todaySchedules.length === 0){
+      listEl.innerHTML =
+        '<div class="card" style="padding:14px 16px;text-align:center;background:var(--surface);border:1px dashed var(--line-strong);">' +
+          '<div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:10px;line-height:1.45;">' +
+            'Nenhum paciente agendado para hoje (' + formatDateBR(todayRealIso) + ').<br>' +
+            'Toque em qualquer dia no calendário acima para ver atendimentos e rotas no <strong>Calendário Diário</strong>.' +
+          '</div>' +
+          '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">' +
+            '<button type="button" class="btn small primary" style="width:auto;" onclick="openScheduleModal(\'\', \''+todayRealIso+'\')">+ Agendar hoje</button>' +
+            '<button type="button" class="btn small ghost" style="width:auto;" onclick="focusAgendaDayFromCalendar(\''+todayRealIso+'\')">📅 Abrir Calendário Diário</button>' +
+            '<button type="button" class="btn small ghost" style="width:auto;" onclick="openRouteSimulatorModal(\'\', \'day\', \''+todayRealIso+'\')">🚗 Rota do Dia</button>' +
+          '</div>' +
+        '</div>';
+      return;
+    }
+    listSchedules = todaySchedules;
   }
 
   if(listSchedules.length === 0){

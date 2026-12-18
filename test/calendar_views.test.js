@@ -513,4 +513,43 @@ describe('Calendário da Aba Agenda — Mês/Semana/Dia e Início da Semana', ()
     assert.ok(!evoBanner.innerHTML.includes('Paciente Pendente 1'));
     assert.ok(store[ctx.PENDING_EVO_COMPLETED_KEY].includes('s1'));
   });
+
+  it('no calendário mensal exibe apenas os pacientes do dia atual (hoje), sem rotas e sem outros dias', () => {
+    const { ctx, elements } = buildCalendarSandbox();
+    ctx.updateGCalBannerUI = () => {};
+    ctx.updateCheckinTabVisibility = () => {};
+    ctx.verificarConexaoGCalSilenciosa = () => {};
+    ctx.populateAgendaFilters = () => {};
+    ctx.renderAgendaBirthdayNotification = () => {};
+    ctx.reconcileSchedulesWithEntries = () => {};
+    ctx.rebuildFinancialDupIndex = () => {};
+    ctx.requestRoutesCalculation = () => {};
+    ctx.isFinancialsHidden = () => false;
+    ctx.getHomeAddress = () => 'Rua Visconde de Inhaúma 500, Ribeirão Preto, SP';
+
+    const _now = new Date();
+    const ym = `${_now.getFullYear()}-${String(_now.getMonth() + 1).padStart(2, '0')}`;
+    const todayIso = `${ym}-${String(_now.getDate()).padStart(2, '0')}`;
+    const otherDay = _now.getDate() === 1 ? '02' : '01';
+    const otherIso = `${ym}-${otherDay}`;
+
+    ctx.patients = [
+      { id: 'p1', nome: 'Paciente Hoje Silva', endereco: 'Rua A 100', bairro: 'Centro', valorPadrao: 120 },
+      { id: 'p2', nome: 'Paciente Outro Dia', endereco: 'Rua B 200', bairro: 'Sumaré', valorPadrao: 120 }
+    ];
+    ctx.entries = [];
+    ctx.schedules = [
+      { id: 'sh', pacienteId: 'p1', pacienteNome: 'Paciente Hoje Silva', data: todayIso, hora: '09:00', status: 'Agendado', valor: 120 },
+      { id: 'so', pacienteId: 'p2', pacienteNome: 'Paciente Outro Dia', data: otherIso, hora: '10:00', status: 'Agendado', valor: 120 }
+    ];
+
+    ctx.agendaMonth = new Date(_now.getFullYear(), _now.getMonth(), 1);
+    ctx.agendaAnchorDate = todayIso;
+    ctx.setAgendaViewMode('month');
+
+    assert.ok(elements.agendaDayHeader.innerHTML.includes('Pacientes de hoje'));
+    assert.ok(elements.agendaDayList.innerHTML.includes('Paciente Hoje Silva'));
+    assert.ok(!elements.agendaDayList.innerHTML.includes('Paciente Outro Dia'));
+    assert.ok(!elements.agendaDayList.innerHTML.includes('route-connector'));
+  });
 });
