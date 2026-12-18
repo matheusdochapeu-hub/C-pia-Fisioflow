@@ -13985,7 +13985,7 @@ function isPendingEvolutionCompleted(sc, pObj, completedMap){
 
 function togglePendingEvosExpand(){
   _pendingEvosAgendaExpanded = !_pendingEvosAgendaExpanded;
-  if(typeof renderAgendaBirthdayNotification === 'function') renderAgendaBirthdayNotification();
+  if(typeof renderPendingEvolutionsBanner === 'function') renderPendingEvolutionsBanner();
 }
 
 function requestCompletePendingEvolution(btnOrPayload){
@@ -14161,27 +14161,33 @@ function renderPendingEvolutionsBanner(pendingList){
     return;
   }
 
+  var isExpanded = !!_pendingEvosAgendaExpanded;
   evoBanner.innerHTML =
     '<div class="evo-pending-notif-card">' +
-      '<div class="bday-notif-head">' +
-        '<span>⚠️ Evoluções pendentes (check-in sem evolução)</span>' +
-        '<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#fde68a;color:#92400e;">' + list.length + '</span>' +
+      '<div class="bday-notif-head" style="margin-bottom:' + (isExpanded ? '6px' : '0') + ';">' +
+        '<span>⚠️ Notificação: Evoluções pendentes (check-in sem evolução)</span>' +
+        '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+          '<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#fde68a;color:#92400e;">' + list.length + '</span>' +
+          '<button type="button" id="pendingEvosToggleBtn" class="btn small ghost" style="width:auto;padding:3px 9px;font-size:11px;border-color:#f59e0b;color:#92400e;background:#fff;" onclick="togglePendingEvosExpand()" aria-expanded="' + (isExpanded ? 'true' : 'false') + '">' + (isExpanded ? '▴ Recolher' : '▾ Expandir lista') + '</button>' +
+        '</div>' +
       '</div>' +
-      '<div class="bday-notif-list evo-pending-scroll-list">' +
-        list.map(function(item){
-          var safePid = escapeHtml(item.patientId || '').replace(/'/g, "\\'");
-          return '<div class="evo-pending-notif-item">' +
-            '<div style="min-width:0;flex:1;">' +
-              '<div style="font-weight:800;color:#92400e;">' + escapeHtml(item.displayName) + '</div>' +
-              '<div style="font-size:11.5px;color:#b45309;margin-top:2px;">📅 ' + formatDateBR(item.data) + (item.hora ? ' às ' + escapeHtml(item.hora) : '') + '</div>' +
-            '</div>' +
-            '<div class="evo-pending-actions">' +
-              '<button type="button" class="btn small accent" style="width:auto;padding:5px 10px;font-size:11px;flex-shrink:0;" onclick="openNewEvolution(\''+safePid+'\', \''+escapeHtml(item.data)+'\', \''+escapeHtml(item.hora)+'\')">🩺 Lançar evolução</button>' +
-              '<button type="button" class="btn small ghost" style="width:auto;padding:5px 9px;font-size:11px;flex-shrink:0;border-color:#86efac;color:#166534;background:#f0fdf4;" data-scid="' + escapeHtml(item.scheduleId || '') + '" data-pid="' + escapeHtml(item.patientId || '') + '" data-name="' + escapeHtml(item.displayName || '') + '" data-data="' + escapeHtml(item.data || '') + '" data-hora="' + escapeHtml(item.hora || '') + '" onclick="requestCompletePendingEvolution(this)" title="Concluir e excluir esta notificação definitivamente">✓ Concluir</button>' +
-            '</div>' +
-          '</div>';
-        }).join('') +
-      '</div>' +
+      (isExpanded
+        ? '<div class="bday-notif-list evo-pending-scroll-list">' +
+            list.map(function(item){
+              var safePid = escapeHtml(item.patientId || '').replace(/'/g, "\\'");
+              return '<div class="evo-pending-notif-item">' +
+                '<div style="min-width:0;flex:1;">' +
+                  '<div style="font-weight:800;color:#92400e;">🩺 ' + escapeHtml(item.displayName) + '</div>' +
+                  '<div style="font-size:11.5px;color:#b45309;margin-top:2px;">Check-in em ' + formatDateBR(item.data) + (item.hora ? ' às ' + escapeHtml(item.hora) : '') + '</div>' +
+                '</div>' +
+                '<div class="evo-pending-actions">' +
+                  '<button type="button" class="btn small accent" style="width:auto;padding:4px 9px;font-size:11px;flex-shrink:0;" onclick="openNewEvolution(\''+safePid+'\', \''+escapeHtml(item.data)+'\', \''+escapeHtml(item.hora)+'\')">🩺 Evoluir</button>' +
+                  '<button type="button" class="btn small ghost" style="width:auto;padding:4px 9px;font-size:11px;flex-shrink:0;border-color:#86efac;color:#166534;background:#f0fdf4;" data-scid="' + escapeHtml(item.scheduleId || '') + '" data-pid="' + escapeHtml(item.patientId || '') + '" data-name="' + escapeHtml(item.displayName || '') + '" data-data="' + escapeHtml(item.data || '') + '" data-hora="' + escapeHtml(item.hora || '') + '" onclick="requestCompletePendingEvolution(this)" title="Concluir e excluir esta notificação definitivamente">✓ Concluir</button>' +
+                '</div>' +
+              '</div>';
+            }).join('') +
+          '</div>'
+        : '') +
     '</div>';
 }
 
@@ -14372,15 +14378,7 @@ function renderAgendaBirthdayNotification(){
   var pendingEvos = (typeof getRecentPendingEvolutions === 'function') ? getRecentPendingEvolutions(PENDING_EVO_LOOKBACK_DAYS) : [];
   if(typeof renderPendingEvolutionsBanner === 'function') renderPendingEvolutionsBanner(pendingEvos);
 
-  if(pendingEvos.length > 0){
-    _lastRenderedBdayNotifs['pending_evos'] = {
-      id: 'pending_evos',
-      title: 'Evoluções pendentes (' + pendingEvos.length + ')',
-      subtitle: pendingEvos.slice(0, 4).map(function(it){
-        return it.displayName + ' (' + formatDateBR(it.data).slice(0, 5) + ')';
-      }).join(', ')
-    };
-  } else if(dismissed['pending_evos']){
+  if(dismissed['pending_evos']){
     delete dismissed['pending_evos'];
     saveDismissedBirthdayNotifs(dismissed);
     updateShowNotificationsButton(dismissed);
@@ -14390,38 +14388,6 @@ function renderAgendaBirthdayNotification(){
   if(!banner) return;
 
   var blocks = [];
-  if(pendingEvos.length > 0 && !dismissed['pending_evos']){
-    var isExpanded = !!_pendingEvosAgendaExpanded;
-    blocks.push(
-      '<div class="evo-pending-notif-card">' +
-        '<div class="bday-notif-head" style="margin-bottom:' + (isExpanded ? '6px' : '0') + ';">' +
-          '<span>⚠️ Notificação: Evoluções pendentes (check-in sem evolução)</span>' +
-          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
-            '<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#fde68a;color:#92400e;">' + pendingEvos.length + '</span>' +
-            '<button type="button" id="pendingEvosToggleBtn" class="btn small ghost" style="width:auto;padding:3px 9px;font-size:11px;border-color:#f59e0b;color:#92400e;background:#fff;" onclick="togglePendingEvosExpand()" aria-expanded="' + (isExpanded ? 'true' : 'false') + '">' + (isExpanded ? '▴ Recolher' : '▾ Expandir lista') + '</button>' +
-            '<button type="button" class="bday-dismiss-btn" onclick="dismissBirthdayNotification(\'pending_evos\')" title="Ocultar notificação temporariamente" aria-label="Fechar notificação">&#10005;</button>' +
-          '</div>' +
-        '</div>' +
-        (isExpanded
-          ? '<div class="bday-notif-list evo-pending-scroll-list">' +
-              pendingEvos.map(function(item){
-                var safePid = escapeHtml(item.patientId || '').replace(/'/g, "\\'");
-                return '<div class="evo-pending-notif-item">' +
-                  '<div style="min-width:0;flex:1;">' +
-                    '<div style="font-weight:800;color:#92400e;">🩺 ' + escapeHtml(item.displayName) + '</div>' +
-                    '<div style="font-size:11.5px;color:#b45309;margin-top:2px;">Check-in em ' + formatDateBR(item.data) + (item.hora ? ' às ' + escapeHtml(item.hora) : '') + '</div>' +
-                  '</div>' +
-                  '<div class="evo-pending-actions">' +
-                    '<button type="button" class="btn small accent" style="width:auto;padding:4px 9px;font-size:11px;flex-shrink:0;" onclick="openNewEvolution(\''+safePid+'\', \''+escapeHtml(item.data)+'\', \''+escapeHtml(item.hora)+'\')">🩺 Evoluir</button>' +
-                    '<button type="button" class="btn small ghost" style="width:auto;padding:4px 9px;font-size:11px;flex-shrink:0;border-color:#86efac;color:#166534;background:#f0fdf4;" data-scid="' + escapeHtml(item.scheduleId || '') + '" data-pid="' + escapeHtml(item.patientId || '') + '" data-name="' + escapeHtml(item.displayName || '') + '" data-data="' + escapeHtml(item.data || '') + '" data-hora="' + escapeHtml(item.hora || '') + '" onclick="requestCompletePendingEvolution(this)" title="Concluir e excluir esta notificação definitivamente">✓ Concluir</button>' +
-                  '</div>' +
-                '</div>';
-              }).join('') +
-            '</div>'
-          : '') +
-      '</div>'
-    );
-  }
   if(currentWeekBdays.length > 0 && !dismissed[currentWeekId]){
     blocks.push(
       '<div class="bday-notif-card">' +
