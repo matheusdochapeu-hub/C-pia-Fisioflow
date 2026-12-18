@@ -2429,4 +2429,36 @@ describe('Aba _Metricas privada e anonimizada na planilha matriz (LGPD Art. 12)'
     assert.equal(fetchCalls.length, 1);
     assert.deepEqual(fetchCalls[0].body, { action: 'track_access', isRegistered: false });
   });
+
+  test('layout eleva .fab e ajusta padding quando hospedado no Netlify para não cobrir botões', () => {
+    assert.ok(html.includes('body.has-netlify-badge .fab'));
+    assert.ok(html.includes('function syncNetlifyBadgeLayoutOffset('));
+
+    const startIdx = html.indexOf('function syncNetlifyBadgeLayoutOffset(');
+    const endIdx = html.indexOf('async function init(){');
+    const snippet = html.slice(startIdx, endIdx);
+
+    const classes = new Set();
+    const mkCtx = (hostname) => {
+      const ctx = {
+        window: { location: { hostname } },
+        document: {
+          body: { classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) } },
+          querySelector: () => null
+        },
+        String
+      };
+      vm.createContext(ctx);
+      vm.runInContext(snippet, ctx);
+      return ctx;
+    };
+
+    const netlifyCtx = mkCtx('fisioflow-app.netlify.app');
+    assert.equal(netlifyCtx.syncNetlifyBadgeLayoutOffset(), true);
+    assert.equal(classes.has('has-netlify-badge'), true);
+
+    const ghCtx = mkCtx('matheusdochapeu-hub.github.io');
+    assert.equal(ghCtx.syncNetlifyBadgeLayoutOffset(), false);
+    assert.equal(classes.has('has-netlify-badge'), false);
+  });
 });

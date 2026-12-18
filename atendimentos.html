@@ -657,6 +657,22 @@
     font-family:'Inter',sans-serif;
   }
   .fab:active{transform:scale(.95);}
+  body.has-netlify-badge{
+    padding-bottom:calc(210px + var(--safe-bottom));
+  }
+  body.has-netlify-badge .fab{
+    bottom:calc(84px + var(--safe-bottom));
+  }
+  body.has-netlify-badge .toast-wrap{
+    bottom:calc(154px + var(--safe-bottom));
+  }
+  body.has-netlify-badge footer{
+    margin-bottom:56px !important;
+  }
+  body.has-netlify-badge #professionGatewayScreen,
+  body.has-netlify-badge #setupScreen{
+    padding-bottom:calc(84px + var(--safe-bottom));
+  }
 
   /* Modais */
   .modal-bg{
@@ -17254,7 +17270,28 @@ function sendDailyAnonymousAccessMetric(){
   }catch(e){}
 }
 
+function syncNetlifyBadgeLayoutOffset(){
+  try{
+    var host = (typeof window !== 'undefined' && window.location && window.location.hostname)
+      ? String(window.location.hostname).toLowerCase()
+      : '';
+    var hasBadge = host.indexOf('netlify') > -1;
+    if(!hasBadge && typeof document !== 'undefined' && document.querySelector){
+      hasBadge = !!document.querySelector('a[href*="netlify.com"][style*="fixed"], [id*="netlify-badge"], [class*="netlify-badge"]');
+    }
+    if(typeof document !== 'undefined' && document.body && document.body.classList){
+      if(hasBadge) document.body.classList.add('has-netlify-badge');
+      else document.body.classList.remove('has-netlify-badge');
+    }
+    return hasBadge;
+  }catch(e){
+    return false;
+  }
+}
+
 async function init(){
+  syncNetlifyBadgeLayoutOffset();
+  try{ setTimeout(syncNetlifyBadgeLayoutOffset, 1200); }catch(eTimer){}
   updateInstallBannerVisibility();
   try{
     config = JSON.parse(localStorage.getItem(CONFIG_KEY) || 'null');
