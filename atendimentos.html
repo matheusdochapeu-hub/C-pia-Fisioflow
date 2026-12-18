@@ -1368,6 +1368,25 @@
   @media (min-width: 560px) {
     .qs-overlay { align-items: center; }
   }
+  .pdf-ed-card{
+    width:100%;max-width:740px;max-height:90vh;overflow-y:auto;
+    background:var(--surface);border-radius:var(--radius);padding:16px 18px;
+    box-shadow:0 20px 52px rgba(0,0,0,0.32);border:1px solid var(--line);
+  }
+  .pdf-ed-row{
+    background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;
+    margin-bottom:8px;transition:opacity 0.15s;
+  }
+  .pdf-ed-row.is-hidden{opacity:0.48;background:#f5f5f5;}
+  .pdf-ed-row textarea{
+    width:100%;font-size:12.5px;line-height:1.4;padding:6px 8px;border:1px solid var(--line-strong);
+    border-radius:7px;background:#fff;color:var(--ink);resize:vertical;font-family:inherit;min-height:34px;
+  }
+  .pdf-a4-preview{
+    position:relative;width:100%;aspect-ratio:210/297;background:#fff;
+    border:1px solid var(--line-strong);border-radius:6px;overflow:hidden;
+    box-shadow:0 4px 18px rgba(0,0,0,0.10);user-select:none;
+  }
   .qs-card {
     width: 100%;
     max-width: 500px;
@@ -5953,7 +5972,7 @@ function exportPatientFichaPDF(patientId){
     showError('Biblioteca de PDF ainda carregando. Tente novamente em instantes.');
     return;
   }
-  var doc = new window.jspdf.jsPDF();
+  var doc = createAppPdfDoc();
   var legalName = getPatientLegalName(p);
   var profName = (config && config.providerName) ? config.providerName : 'Fisioterapeuta Responsável';
 
@@ -6759,7 +6778,7 @@ function generatePatientStatementPDF(patientId){
   var pEntries = getPatientFilteredSessions(p);
   if(pEntries.length === 0){ alert('Nenhuma sessão no período selecionado para exportar.'); return; }
 
-  var doc = new jspdf.jsPDF();
+  var doc = createAppPdfDoc();
   receiptHeader(doc, 'Extrato Financeiro do Paciente');
 
   var periodDesc = 'Período: Todo o histórico';
@@ -7968,7 +7987,7 @@ function generatePatientEvolutionsPDF(patientId){
 }
 
 function renderEvolutionsToPDF(list, mainTitle, subtitle){
-  var doc = new jspdf.jsPDF();
+  var doc = createAppPdfDoc();
   receiptHeader(doc, mainTitle);
 
   doc.setFontSize(10.5); doc.setTextColor(138,111,94);
@@ -8376,7 +8395,7 @@ function submitExportEvolutionsBatchPDF(){
     return;
   }
 
-  var doc = new jspdf.jsPDF();
+  var doc = createAppPdfDoc();
   var isFirstPage = true;
 
   exportGroups.forEach(function(group){
@@ -10227,7 +10246,7 @@ function submitMonthlyReceipt(){
 
   closeModal();
 
-  var doc = new jspdf.jsPDF();
+  var doc = createAppPdfDoc();
   var isMulti = patientsWithSessions.length > 1;
 
   if(isMulti){
@@ -10346,7 +10365,7 @@ function generateReceipt(id){
   if(!e) return;
   rebuildFinancialDupIndex();
   if(isDuplicateEntry(e) && !confirm('Este lançamento está marcado como duplicado (mesma paciente, data e horário de outro lançamento) e não entra nos totais.\n\nGerar o recibo mesmo assim?')) return;
-  var doc = new jspdf.jsPDF();
+  var doc = createAppPdfDoc();
   receiptHeader(doc, 'Recibo de Sessão');
 
   var legalName = getEntryLegalName(e);
@@ -11159,7 +11178,7 @@ function exportFinancialReportPDF(mode){
   var inadimplencia = total > 0 ? ((pendente/total)*100).toFixed(1) : '0.0';
   var nPacientes = Object.keys(pacientesSet).length;
 
-  var doc = new jspdf.jsPDF();
+  var doc = createAppPdfDoc();
   var titulo = monthIdx !== null
     ? 'Relatório Financeiro · ' + mesesLongos[monthIdx] + ' de ' + y
     : 'Consolidado Financeiro · ' + y;
@@ -11337,7 +11356,628 @@ function marcaDaguaOutono(doc, pageW, pageH){
   return;
 }
 
+var _activePdfEditorSession = null;
+
+function createAppPdfDoc(initOptions){
+  var Ctor = (typeof window !== 'undefined' && window.jspdf && window.jspdf.jsPDF)
+    ? window.jspdf.jsPDF
+    : ((typeof jspdf !== 'undefined' && jspdf.jsPDF) ? jspdf.jsPDF : null);
+  var rawDoc = Ctor ? new Ctor(initOptions) : null;
+
+  var session = {
+    initOptions: initOptions,
+    pages: [[]],
+    currentPage: 1,
+    textItems: [],
+    hasStamp: false,
+    showStamp: true,
+    extraNote: '',
+    defaultFileName: 'documento.pdf',
+    _inStamp: false
+  };
+
+  var curState = {
+    fontName: 'helvetica',
+    fontStyle: 'normal',
+    fontSize: 12,
+    textColor: [58, 42, 32],
+    fillColor: [181, 84, 46],
+    drawColor: [181, 84, 46],
+    lineWidth: 0.2
+  };
+  var splitCache = [];
+  var opSeq = 0;
+
+  function normRgb(a, b, c){
+    if(Array.isArray(a)) return [Number(a[0]) || 0, Number(a[1]) || 0, Number(a[2]) || 0];
+    if(b === undefined && c === undefined){
+      var g = Number(a) || 0;
+      return [g, g, g];
+    }
+    return [Number(a) || 0, Number(b) || 0, Number(c) || 0];
+  }
+
+  function pushOp(op){
+    var pIdx = Math.max(0, session.currentPage - 1);
+    while(session.pages.length <= pIdx) session.pages.push([]);
+    op.opId = ++opSeq;
+    op.page = session.currentPage;
+    session.pages[pIdx].push(op);
+  }
+
+  function findSplitEntry(arr){
+    for(var i = splitCache.length - 1; i >= 0; i--){
+      if(splitCache[i].arr === arr) return splitCache[i];
+    }
+    return null;
+  }
+
+  function recordText(isLink, txt, x, y, opts){
+    var splitEntry = Array.isArray(txt) ? findSplitEntry(txt) : null;
+    var isArray = Array.isArray(txt);
+    var valStr = isArray ? txt.join('\n') : String(txt === undefined || txt === null ? '' : txt);
+    var wrapWidth = splitEntry ? splitEntry.maxW : (isArray ? 174 : 0);
+    var isStampText = Boolean(session._inStamp) || valStr === 'CONFERIDO' || valStr === 'sessão registrada';
+    if(isStampText) session.hasStamp = true;
+
+    var itemId = 'pt_' + (session.textItems.length + 1);
+    var item = {
+      id: itemId,
+      page: session.currentPage,
+      x: Number(x) || 0,
+      y: Number(y) || 0,
+      value: valStr,
+      originalValue: valStr,
+      hidden: false,
+      isMultiline: isArray,
+      wrapWidth: wrapWidth,
+      lineHeight: Math.max(4, (curState.fontSize || 10) * 0.45),
+      fontName: curState.fontName,
+      fontStyle: curState.fontStyle,
+      fontSize: curState.fontSize || 10,
+      textColor: curState.textColor.slice(),
+      align: (opts && opts.align) ? String(opts.align) : 'left',
+      isLink: !!isLink,
+      url: (opts && opts.url) ? String(opts.url) : '',
+      isStampText: isStampText
+    };
+    session.textItems.push(item);
+    pushOp({
+      kind: isLink ? 'link' : 'text',
+      textItemId: itemId,
+      opts: opts ? Object.assign({}, opts) : undefined
+    });
+    if(rawDoc){
+      if(isLink && typeof rawDoc.textWithLink === 'function'){
+        rawDoc.textWithLink(txt, x, y, opts);
+      } else {
+        rawDoc.text(txt, x, y, opts);
+      }
+    }
+  }
+
+  var proxyDoc = {
+    _session: session,
+    _bypassEditor: false,
+    _setStampFlag: function(flag){ session._inStamp = !!flag; },
+    addPage: function(){
+      session.pages.push([]);
+      session.currentPage = session.pages.length;
+      if(rawDoc) return rawDoc.addPage.apply(rawDoc, arguments);
+    },
+    setPage: function(p){
+      var pg = Math.max(1, Math.min(session.pages.length, parseInt(p, 10) || 1));
+      session.currentPage = pg;
+      if(rawDoc && typeof rawDoc.setPage === 'function') return rawDoc.setPage(pg);
+    },
+    getNumberOfPages: function(){
+      return session.pages.length;
+    },
+    setFont: function(name, style){
+      if(name) curState.fontName = String(name);
+      if(style) curState.fontStyle = String(style);
+      pushOp({ kind: 'setFont', name: curState.fontName, style: curState.fontStyle });
+      if(rawDoc) return rawDoc.setFont.apply(rawDoc, arguments);
+    },
+    setFontSize: function(sz){
+      curState.fontSize = Number(sz) || 10;
+      pushOp({ kind: 'setFontSize', size: curState.fontSize });
+      if(rawDoc) return rawDoc.setFontSize.apply(rawDoc, arguments);
+    },
+    setTextColor: function(r, g, b){
+      curState.textColor = normRgb(r, g, b);
+      var args = Array.prototype.slice.call(arguments);
+      pushOp({ kind: 'setTextColor', args: args });
+      if(rawDoc) return rawDoc.setTextColor.apply(rawDoc, arguments);
+    },
+    setFillColor: function(r, g, b){
+      curState.fillColor = normRgb(r, g, b);
+      var args = Array.prototype.slice.call(arguments);
+      pushOp({ kind: 'setFillColor', args: args });
+      if(rawDoc) return rawDoc.setFillColor.apply(rawDoc, arguments);
+    },
+    setDrawColor: function(r, g, b){
+      curState.drawColor = normRgb(r, g, b);
+      var args = Array.prototype.slice.call(arguments);
+      pushOp({ kind: 'setDrawColor', args: args });
+      if(rawDoc) return rawDoc.setDrawColor.apply(rawDoc, arguments);
+    },
+    setLineWidth: function(w){
+      curState.lineWidth = Number(w) || 0.2;
+      pushOp({ kind: 'setLineWidth', width: curState.lineWidth });
+      if(rawDoc) return rawDoc.setLineWidth.apply(rawDoc, arguments);
+    },
+    rect: function(x, y, w, h, style){
+      pushOp({
+        kind: 'rect',
+        x: Number(x) || 0, y: Number(y) || 0, w: Number(w) || 0, h: Number(h) || 0,
+        style: style,
+        fillColor: curState.fillColor.slice(),
+        drawColor: curState.drawColor.slice(),
+        lineWidth: curState.lineWidth
+      });
+      if(rawDoc) return rawDoc.rect.apply(rawDoc, arguments);
+    },
+    line: function(x1, y1, x2, y2){
+      pushOp({
+        kind: 'line',
+        x1: Number(x1) || 0, y1: Number(y1) || 0, x2: Number(x2) || 0, y2: Number(y2) || 0,
+        drawColor: curState.drawColor.slice(),
+        lineWidth: curState.lineWidth
+      });
+      if(rawDoc) return rawDoc.line.apply(rawDoc, arguments);
+    },
+    circle: function(x, y, r, style){
+      var isStamp = Boolean(session._inStamp) || (Number(r) === 11);
+      if(isStamp) session.hasStamp = true;
+      pushOp({
+        kind: 'circle',
+        x: Number(x) || 0, y: Number(y) || 0, r: Number(r) || 0,
+        style: style,
+        drawColor: curState.drawColor.slice(),
+        lineWidth: curState.lineWidth,
+        isStamp: isStamp
+      });
+      if(rawDoc) return rawDoc.circle.apply(rawDoc, arguments);
+    },
+    splitTextToSize: function(txt, maxW){
+      var arr = rawDoc
+        ? rawDoc.splitTextToSize(String(txt || ''), Number(maxW) || 175)
+        : [String(txt || '')];
+      if(splitCache.length > 100) splitCache.shift();
+      splitCache.push({ arr: arr, maxW: Number(maxW) || 175 });
+      return arr;
+    },
+    text: function(txt, x, y, opts){
+      recordText(false, txt, x, y, opts);
+    },
+    textWithLink: function(txt, x, y, opts){
+      recordText(true, txt, x, y, opts);
+    },
+    save: function(fileName){
+      session.defaultFileName = String(fileName || 'documento.pdf');
+      var canOpenUi = (typeof openPdfPreviewEditorModal === 'function')
+        && (typeof document !== 'undefined')
+        && document.body
+        && (typeof document.createElement === 'function');
+      if(!canOpenUi || proxyDoc._bypassEditor){
+        if(rawDoc) return rawDoc.save(session.defaultFileName);
+        return;
+      }
+      openPdfPreviewEditorModal(session, session.defaultFileName);
+    }
+  };
+  return proxyDoc;
+}
+
+function compilePdfEditorSessionToJsPdf(session, JsPdfCtor){
+  var Ctor = JsPdfCtor || ((typeof window !== 'undefined' && window.jspdf && window.jspdf.jsPDF)
+    ? window.jspdf.jsPDF
+    : ((typeof jspdf !== 'undefined' && jspdf.jsPDF) ? jspdf.jsPDF : null));
+  if(!Ctor) return null;
+
+  var finalDoc = new Ctor(session.initOptions);
+  var totalPages = Math.max(1, (session.pages && session.pages.length) || 1);
+  for(var p = 1; p < totalPages; p++){
+    finalDoc.addPage();
+  }
+
+  var itemById = {};
+  (session.textItems || []).forEach(function(it){
+    itemById[it.id] = it;
+  });
+
+  var maxBodyYLastPage = 44;
+  for(var pageIdx = 0; pageIdx < totalPages; pageIdx++){
+    finalDoc.setPage(pageIdx + 1);
+    var ops = session.pages[pageIdx] || [];
+    ops.forEach(function(op){
+      if(!op) return;
+      if(op.kind === 'setFont'){
+        finalDoc.setFont(op.name || 'helvetica', op.style || 'normal');
+      } else if(op.kind === 'setFontSize'){
+        finalDoc.setFontSize(op.size || 10);
+      } else if(op.kind === 'setTextColor'){
+        finalDoc.setTextColor.apply(finalDoc, op.args || [58, 42, 32]);
+      } else if(op.kind === 'setFillColor'){
+        finalDoc.setFillColor.apply(finalDoc, op.args || [181, 84, 46]);
+      } else if(op.kind === 'setDrawColor'){
+        finalDoc.setDrawColor.apply(finalDoc, op.args || [181, 84, 46]);
+      } else if(op.kind === 'setLineWidth'){
+        finalDoc.setLineWidth(op.width || 0.2);
+      } else if(op.kind === 'rect'){
+        finalDoc.rect(op.x, op.y, op.w, op.h, op.style);
+      } else if(op.kind === 'line'){
+        finalDoc.line(op.x1, op.y1, op.x2, op.y2);
+      } else if(op.kind === 'circle'){
+        if(op.isStamp && !session.showStamp) return;
+        finalDoc.circle(op.x, op.y, op.r, op.style);
+      } else if(op.kind === 'text' || op.kind === 'link'){
+        var item = itemById[op.textItemId];
+        if(!item || item.hidden) return;
+        if(item.isStampText && !session.showStamp) return;
+        var valStr = String(item.value === undefined || item.value === null ? '' : item.value);
+        var outPayload = valStr;
+        var lineCount = 1;
+        if(item.isMultiline || valStr.indexOf('\n') !== -1){
+          var wrapW = item.wrapWidth > 0 ? item.wrapWidth : Math.max(40, 195 - item.x);
+          outPayload = finalDoc.splitTextToSize(valStr, wrapW);
+          lineCount = Array.isArray(outPayload) ? outPayload.length : 1;
+        }
+        if(op.kind === 'link' && item.url && typeof outPayload === 'string' && typeof finalDoc.textWithLink === 'function'){
+          finalDoc.textWithLink(outPayload, item.x, item.y, op.opts);
+        } else {
+          finalDoc.text(outPayload, item.x, item.y, op.opts);
+        }
+        if(pageIdx === totalPages - 1 && item.y < 268){
+          var estEnd = item.y + (lineCount * (item.lineHeight || 4.5));
+          if(estEnd > maxBodyYLastPage) maxBodyYLastPage = estEnd;
+        }
+      }
+    });
+  }
+
+  var extraTxt = String(session.extraNote || '').trim();
+  if(extraTxt){
+    finalDoc.setPage(finalDoc.getNumberOfPages());
+    var noteY = maxBodyYLastPage + 10;
+    if(noteY > 256){
+      finalDoc.addPage();
+      noteY = 22;
+    }
+    finalDoc.setDrawColor(210, 195, 180);
+    finalDoc.setLineWidth(0.35);
+    finalDoc.line(15, noteY, 195, noteY);
+    noteY += 6;
+    finalDoc.setFont('helvetica', 'bold');
+    finalDoc.setFontSize(9);
+    finalDoc.setTextColor(90, 72, 60);
+    finalDoc.text('OBSERVAÇÕES ADICIONAIS:', 15, noteY);
+    noteY += 5;
+    finalDoc.setFont('helvetica', 'normal');
+    finalDoc.setFontSize(9.5);
+    finalDoc.setTextColor(40, 32, 26);
+    var wrappedExtra = finalDoc.splitTextToSize(extraTxt, 180);
+    finalDoc.text(wrappedExtra, 15, noteY);
+  }
+
+  return finalDoc;
+}
+
+function closePdfPreviewEditor(){
+  var ov = document.getElementById('pdfEditorOverlay');
+  if(ov) ov.remove();
+  _activePdfEditorSession = null;
+}
+
+function resetPdfEditorChanges(){
+  if(!_activePdfEditorSession) return;
+  (_activePdfEditorSession.textItems || []).forEach(function(it){
+    it.value = it.originalValue;
+    it.hidden = false;
+  });
+  _activePdfEditorSession.showStamp = true;
+  _activePdfEditorSession.extraNote = '';
+  var extraEl = document.getElementById('pdfEdExtraNote');
+  if(extraEl) extraEl.value = '';
+  var stampEl = document.getElementById('pdfEdShowStamp');
+  if(stampEl) stampEl.checked = true;
+  var nameEl = document.getElementById('pdfEdFileName');
+  if(nameEl) nameEl.value = _activePdfEditorSession.defaultFileName || 'documento.pdf';
+  renderPdfEditorTextList();
+  renderPdfEditorPagePreview();
+  if(typeof showToast === 'function') showToast('Textos originais restaurados.', 'info');
+}
+
+function switchPdfEditorTab(tabName){
+  var isPrev = tabName === 'preview';
+  var editPane = document.getElementById('pdfEdEditPane');
+  var prevPane = document.getElementById('pdfEdPrevPane');
+  var btnEdit = document.getElementById('pdfEdTabBtnEdit');
+  var btnPrev = document.getElementById('pdfEdTabBtnPrev');
+  if(editPane) editPane.style.display = isPrev ? 'none' : '';
+  if(prevPane) prevPane.style.display = isPrev ? '' : 'none';
+  if(btnEdit) btnEdit.className = isPrev ? 'btn small ghost' : 'btn small primary';
+  if(btnPrev) btnPrev.className = isPrev ? 'btn small primary' : 'btn small ghost';
+  if(isPrev) renderPdfEditorPagePreview();
+}
+
+function setPdfEditorPageFilter(pageNum){
+  if(!_activePdfEditorSession) return;
+  _activePdfEditorSession._filterPage = pageNum;
+  if(pageNum > 0) _activePdfEditorSession._previewPage = pageNum;
+  renderPdfEditorTextList();
+  renderPdfEditorPagePreview();
+}
+
+function shiftPdfEditorPreviewPage(delta){
+  if(!_activePdfEditorSession) return;
+  var total = (_activePdfEditorSession.pages && _activePdfEditorSession.pages.length) || 1;
+  var cur = _activePdfEditorSession._previewPage || 1;
+  var next = Math.max(1, Math.min(total, cur + delta));
+  _activePdfEditorSession._previewPage = next;
+  renderPdfEditorPagePreview();
+}
+
+function renderPdfEditorTextList(){
+  var container = document.getElementById('pdfEdTextList');
+  var sess = _activePdfEditorSession;
+  if(!container || !sess) return;
+
+  var filterPg = sess._filterPage || 0;
+  var editableItems = (sess.textItems || []).filter(function(it){
+    if(it.isStampText) return false;
+    if(filterPg > 0 && it.page !== filterPg) return false;
+    return true;
+  });
+
+  if(editableItems.length === 0){
+    container.innerHTML = '<div style="text-align:center;padding:16px;font-size:12px;color:var(--ink-soft);">Nenhum bloco de texto encontrado nesta página.</div>';
+    return;
+  }
+
+  container.innerHTML = editableItems.map(function(it){
+    var tagLabel = it.fontSize >= 13 ? 'Título' : (it.fontStyle === 'bold' ? 'Destaque' : 'Texto');
+    var pagePill = (sess.pages.length > 1)
+      ? '<span style="font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:#e5e7eb;color:#374151;">Pág. ' + it.page + '</span>'
+      : '';
+    var rowsCnt = Math.min(5, Math.max(1, String(it.value || '').split('\n').length + (String(it.value || '').length > 72 ? 1 : 0)));
+    var safeVal = escapeHtml(it.value || '');
+    return '<div class="pdf-ed-row' + (it.hidden ? ' is-hidden' : '') + '" id="pdfEdRow_' + it.id + '">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;flex-wrap:wrap;">' +
+        '<div style="display:flex;align-items:center;gap:5px;">' +
+          pagePill +
+          '<span style="font-size:10.5px;font-weight:700;color:var(--primary-deep);">' + tagLabel + '</span>' +
+        '</div>' +
+        '<div style="display:flex;align-items:center;gap:5px;">' +
+          (it.value !== it.originalValue ? '<button type="button" class="btn small ghost" style="width:auto;padding:2px 7px;font-size:10.5px;" onclick="restoreSinglePdfItem(\'' + it.id + '\')" title="Restaurar este texto">↺</button>' : '') +
+          '<button type="button" class="btn small ghost" style="width:auto;padding:2px 8px;font-size:10.5px;" onclick="togglePdfItemVisibility(\'' + it.id + '\')">' + (it.hidden ? '👁️ Exibir' : '🗑️ Ocultar') + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<textarea rows="' + rowsCnt + '" data-item-id="' + it.id + '" oninput="updatePdfTextItemValue(\'' + it.id + '\', this.value)" ' + (it.hidden ? 'disabled' : '') + '>' + safeVal + '</textarea>' +
+    '</div>';
+  }).join('');
+}
+
+function updatePdfTextItemValue(itemId, newVal){
+  if(!_activePdfEditorSession) return;
+  var it = (_activePdfEditorSession.textItems || []).find(function(x){ return x.id === itemId; });
+  if(!it) return;
+  it.value = newVal;
+  var prevPane = document.getElementById('pdfEdPrevPane');
+  if(prevPane && prevPane.style.display !== 'none'){
+    renderPdfEditorPagePreview();
+  }
+}
+
+function restoreSinglePdfItem(itemId){
+  if(!_activePdfEditorSession) return;
+  var it = (_activePdfEditorSession.textItems || []).find(function(x){ return x.id === itemId; });
+  if(!it) return;
+  it.value = it.originalValue;
+  it.hidden = false;
+  renderPdfEditorTextList();
+  renderPdfEditorPagePreview();
+}
+
+function togglePdfItemVisibility(itemId){
+  if(!_activePdfEditorSession) return;
+  var it = (_activePdfEditorSession.textItems || []).find(function(x){ return x.id === itemId; });
+  if(!it) return;
+  it.hidden = !it.hidden;
+  renderPdfEditorTextList();
+  renderPdfEditorPagePreview();
+}
+
+function renderPdfEditorPagePreview(){
+  var box = document.getElementById('pdfEdPreviewCanvas');
+  var lbl = document.getElementById('pdfEdPrevPageLbl');
+  var sess = _activePdfEditorSession;
+  if(!box || !sess) return;
+
+  var total = (sess.pages && sess.pages.length) || 1;
+  var pg = Math.max(1, Math.min(total, sess._previewPage || 1));
+  if(lbl) lbl.textContent = 'Página ' + pg + ' de ' + total;
+
+  var itemById = {};
+  (sess.textItems || []).forEach(function(it){ itemById[it.id] = it; });
+  var ops = sess.pages[pg - 1] || [];
+  var htmlParts = [];
+  var maxBodyY = 44;
+
+  ops.forEach(function(op){
+    if(!op) return;
+    if(op.kind === 'rect'){
+      var leftP = ((op.x / 210) * 100).toFixed(2);
+      var topP = ((op.y / 297) * 100).toFixed(2);
+      var wP = ((op.w / 210) * 100).toFixed(2);
+      var hP = ((op.h / 297) * 100).toFixed(2);
+      var fc = op.fillColor || [248, 236, 224];
+      htmlParts.push('<div style="position:absolute;left:'+leftP+'%;top:'+topP+'%;width:'+wP+'%;height:'+hP+'%;background:rgb('+fc.join(',')+');"></div>');
+    } else if(op.kind === 'line'){
+      var lx1 = Math.min(op.x1, op.x2);
+      var lx2 = Math.max(op.x1, op.x2);
+      var ly1 = Math.min(op.y1, op.y2);
+      var dc = op.drawColor || [200, 180, 165];
+      htmlParts.push('<div style="position:absolute;left:'+((lx1/210)*100).toFixed(2)+'%;top:'+((ly1/297)*100).toFixed(2)+'%;width:'+(((lx2-lx1)/210)*100).toFixed(2)+'%;height:1px;background:rgb('+dc.join(',')+');"></div>');
+    } else if(op.kind === 'circle'){
+      if(op.isStamp && !sess.showStamp) return;
+      var cx = ((op.x - op.r) / 210) * 100;
+      var cy = ((op.y - op.r) / 297) * 100;
+      var dia = ((op.r * 2) / 210) * 100;
+      var cdc = op.drawColor || [181, 84, 46];
+      htmlParts.push('<div style="position:absolute;left:'+cx.toFixed(2)+'%;top:'+cy.toFixed(2)+'%;width:'+dia.toFixed(2)+'%;aspect-ratio:1/1;border-radius:50%;border:1.5px solid rgb('+cdc.join(',')+');"></div>');
+    } else if(op.kind === 'text' || op.kind === 'link'){
+      var it = itemById[op.textItemId];
+      if(!it || it.hidden) return;
+      if(it.isStampText && !sess.showStamp) return;
+      var tc = it.textColor || [58, 42, 32];
+      var fSizePx = Math.max(7, Math.round((it.fontSize || 10) * 1.12));
+      var topTextY = Math.max(0, it.y - (it.fontSize * 0.35));
+      var alignCss = '';
+      if(it.align === 'right'){
+        alignCss = 'right:' + (((210 - it.x) / 210) * 100).toFixed(2) + '%;text-align:right;';
+      } else if(it.align === 'center'){
+        alignCss = 'left:' + ((it.x / 210) * 100).toFixed(2) + '%;transform:translateX(-50%);text-align:center;';
+      } else {
+        alignCss = 'left:' + ((it.x / 210) * 100).toFixed(2) + '%;max-width:' + ((((200 - it.x)) / 210) * 100).toFixed(2) + '%;';
+      }
+      var weight = it.fontStyle === 'bold' ? '700' : '400';
+      htmlParts.push('<div style="position:absolute;top:'+((topTextY/297)*100).toFixed(2)+'%;'+alignCss+'font-size:'+fSizePx+'px;font-weight:'+weight+';color:rgb('+tc.join(',')+');line-height:1.25;white-space:pre-wrap;word-break:break-word;">' + escapeHtml(it.value || '') + '</div>');
+      if(pg === total && it.y < 268 && it.y > maxBodyY) maxBodyY = it.y + 8;
+    }
+  });
+
+  if(pg === total && String(sess.extraNote || '').trim()){
+    var noteTop = Math.min(86, (Math.max(48, maxBodyY + 8) / 297) * 100);
+    htmlParts.push('<div style="position:absolute;left:7.1%;top:'+noteTop.toFixed(2)+'%;right:7.1%;border-top:1px solid #d1c4b8;padding-top:4px;font-size:10px;color:#333;white-space:pre-wrap;"><strong>OBSERVAÇÕES ADICIONAIS:</strong>\n' + escapeHtml(sess.extraNote.trim()) + '</div>');
+  }
+
+  box.innerHTML = htmlParts.join('');
+}
+
+function downloadEditedPdfFromModal(){
+  if(!_activePdfEditorSession) return;
+  var nameInp = document.getElementById('pdfEdFileName');
+  var finalName = (nameInp && nameInp.value.trim()) ? nameInp.value.trim() : (_activePdfEditorSession.defaultFileName || 'documento.pdf');
+  if(!/\.pdf$/i.test(finalName)) finalName += '.pdf';
+
+  var finalDoc = compilePdfEditorSessionToJsPdf(_activePdfEditorSession);
+  if(!finalDoc){
+    if(typeof showError === 'function') showError('Biblioteca de PDF indisponível.');
+    return;
+  }
+  finalDoc.save(finalName);
+  closePdfPreviewEditor();
+  if(typeof showToast === 'function') showToast('PDF salvo com sucesso!', 'ok');
+}
+
+function openPdfPreviewEditorModal(session, defaultFileName){
+  closePdfPreviewEditor();
+  _activePdfEditorSession = session;
+  _activePdfEditorSession.defaultFileName = defaultFileName || session.defaultFileName || 'documento.pdf';
+  _activePdfEditorSession._filterPage = 0;
+  _activePdfEditorSession._previewPage = 1;
+
+  var totalPages = (session.pages && session.pages.length) || 1;
+  var pageFilterHtml = '';
+  if(totalPages > 1){
+    pageFilterHtml = '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;">' +
+      '<button type="button" class="btn small ghost" style="width:auto;padding:3px 9px;font-size:11px;" onclick="setPdfEditorPageFilter(0)">Todas (' + totalPages + ')</button>';
+    for(var p = 1; p <= totalPages; p++){
+      pageFilterHtml += '<button type="button" class="btn small ghost" style="width:auto;padding:3px 9px;font-size:11px;" onclick="setPdfEditorPageFilter(' + p + ')">Pág. ' + p + '</button>';
+    }
+    pageFilterHtml += '</div>';
+  }
+
+  var ov = document.createElement('div');
+  ov.id = 'pdfEditorOverlay';
+  ov.className = 'qs-overlay';
+  ov.onclick = function(ev){ if(ev.target === ov) closePdfPreviewEditor(); };
+
+  ov.innerHTML =
+    '<div class="pdf-ed-card" role="dialog" aria-modal="true">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;border-bottom:1px solid var(--line);padding-bottom:8px;gap:8px;flex-wrap:wrap;">' +
+        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+          '<h3 style="margin:0;font-size:16.5px;color:var(--primary-deep);">📄 Pré-visualizar & Editar PDF</h3>' +
+          '<span class="badge pendente" style="font-size:10.5px;">' + totalPages + (totalPages === 1 ? ' página' : ' páginas') + '</span>' +
+        '</div>' +
+        '<button type="button" class="btn ghost small" style="width:auto;padding:3px 9px;" onclick="closePdfPreviewEditor()">✕</button>' +
+      '</div>' +
+
+      '<div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px;">' +
+        '<div style="flex:1;min-width:190px;">' +
+          '<label style="display:block;font-size:11.5px;font-weight:600;margin-bottom:3px;">Nome do arquivo (.pdf)</label>' +
+          '<input id="pdfEdFileName" value="' + escapeHtml(_activePdfEditorSession.defaultFileName) + '">' +
+        '</div>' +
+        (session.hasStamp
+          ? '<label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;cursor:pointer;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);margin:0;">' +
+              '<input type="checkbox" id="pdfEdShowStamp" ' + (session.showStamp ? 'checked' : '') + ' style="width:16px;height:16px;">' +
+              '<span>🔖 Carimbo "CONFERIDO"</span>' +
+            '</label>'
+          : '') +
+      '</div>' +
+
+      '<div style="display:flex;gap:6px;margin-bottom:10px;">' +
+        '<button type="button" id="pdfEdTabBtnEdit" class="btn small primary" style="flex:1;" onclick="switchPdfEditorTab(\'edit\')">✏️ Editar Textos do PDF</button>' +
+        '<button type="button" id="pdfEdTabBtnPrev" class="btn small ghost" style="flex:1;" onclick="switchPdfEditorTab(\'preview\')">👁️ Pré-visualizar Página</button>' +
+      '</div>' +
+
+      '<div id="pdfEdEditPane">' +
+        pageFilterHtml +
+        '<div id="pdfEdTextList" style="max-height:42vh;overflow-y:auto;padding-right:2px;"></div>' +
+        '<div style="margin-top:10px;">' +
+          '<label style="display:block;font-size:11.5px;font-weight:600;margin-bottom:3px;">✍️ Observação adicional ao final do PDF (opcional)</label>' +
+          '<textarea id="pdfEdExtraNote" rows="2" placeholder="Digite aqui caso queira acrescentar alguma observação ou assinatura extra ao final do documento...">' + escapeHtml(session.extraNote || '') + '</textarea>' +
+        '</div>' +
+      '</div>' +
+
+      '<div id="pdfEdPrevPane" style="display:none;">' +
+        (totalPages > 1
+          ? '<div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:8px;">' +
+              '<button type="button" class="btn small ghost" style="width:auto;padding:4px 10px;" onclick="shiftPdfEditorPreviewPage(-1)">‹ Anterior</button>' +
+              '<span id="pdfEdPrevPageLbl" style="font-size:12px;font-weight:700;">Página 1 de ' + totalPages + '</span>' +
+              '<button type="button" class="btn small ghost" style="width:auto;padding:4px 10px;" onclick="shiftPdfEditorPreviewPage(1)">Próxima ›</button>' +
+            '</div>'
+          : '') +
+        '<div id="pdfEdPreviewCanvas" class="pdf-a4-preview"></div>' +
+      '</div>' +
+
+      '<div class="btn-row" style="margin-top:12px;">' +
+        '<button type="button" class="btn ghost small" style="width:auto;" onclick="closePdfPreviewEditor()">Cancelar</button>' +
+        '<button type="button" class="btn ghost small" style="width:auto;" onclick="resetPdfEditorChanges()">↺ Restaurar</button>' +
+        '<button type="button" class="btn primary" id="pdfEdDownloadBtn" style="flex:1;" onclick="downloadEditedPdfFromModal()">📥 Baixar PDF</button>' +
+      '</div>' +
+    '</div>';
+
+  document.body.appendChild(ov);
+
+  var stampChk = document.getElementById('pdfEdShowStamp');
+  if(stampChk){
+    stampChk.onchange = function(){
+      if(_activePdfEditorSession){
+        _activePdfEditorSession.showStamp = !!stampChk.checked;
+        renderPdfEditorPagePreview();
+      }
+    };
+  }
+  var extraInp = document.getElementById('pdfEdExtraNote');
+  if(extraInp){
+    extraInp.oninput = function(){
+      if(_activePdfEditorSession){
+        _activePdfEditorSession.extraNote = extraInp.value;
+        var prevPane = document.getElementById('pdfEdPrevPane');
+        if(prevPane && prevPane.style.display !== 'none') renderPdfEditorPagePreview();
+      }
+    };
+  }
+
+  renderPdfEditorTextList();
+  renderPdfEditorPagePreview();
+}
+
 function drawStamp(doc, x, y){
+  if(doc && typeof doc._setStampFlag === 'function') doc._setStampFlag(true);
   doc.setDrawColor(181,84,46);
   doc.setLineWidth(0.8);
   doc.circle(x, y, 11);
@@ -11346,6 +11986,7 @@ function drawStamp(doc, x, y){
   doc.text('CONFERIDO', x, y - 1, { align: 'center' });
   doc.setFontSize(7);
   doc.text('sessão registrada', x, y + 3, { align: 'center' });
+  if(doc && typeof doc._setStampFlag === 'function') doc._setStampFlag(false);
 }
 
 function receiptHeader(doc, title){
