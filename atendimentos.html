@@ -488,6 +488,72 @@
   }
   .badge-vital.pa{background:var(--primary-soft);border:1px solid var(--primary);color:var(--primary-deep);}
   .badge-vital.fc{background:var(--accent-soft);border:1px solid var(--accent);color:var(--accent-ink);}
+  .btn-vital-chart{
+    font-family:'Inter',sans-serif;font-size:11px;font-weight:700;
+    padding:3px 8px;border-radius:var(--radius-xs);
+    border:1px solid var(--primary);background:var(--surface);color:var(--primary-deep);
+    display:inline-flex;align-items:center;gap:4px;cursor:pointer;
+    transition:all .14s ease;line-height:1.2;white-space:nowrap;
+  }
+  .btn-vital-chart:hover{background:var(--primary);color:#fff;}
+  .vitals-kpi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px;}
+  .vitals-kpi-card{
+    background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-sm);
+    padding:8px 8px;text-align:center;border-top:3px solid var(--line-strong);
+  }
+  .vitals-kpi-card.pa{border-top-color:#C83E2B;}
+  .vitals-kpi-card.fc{border-top-color:#D97706;}
+  .vitals-kpi-card.spo2{border-top-color:#2563EB;}
+  .vitals-kpi-lbl{font-size:10px;font-weight:700;text-transform:uppercase;color:var(--ink-soft);letter-spacing:.3px;}
+  .vitals-kpi-val{font-family:'IBM Plex Mono',monospace;font-size:14.5px;font-weight:700;color:var(--ink);margin:2px 0;}
+  .vitals-kpi-sub{font-size:10px;color:var(--ink-soft);line-height:1.25;}
+  .vitals-controls-row{
+    display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:8px;
+  }
+  .vitals-range-group{display:flex;gap:4px;flex-wrap:wrap;}
+  .vitals-range-btn{
+    border:1px solid var(--line-strong);background:var(--bg);color:var(--ink-soft);
+    font-family:inherit;font-size:11px;font-weight:600;padding:4px 9px;border-radius:999px;cursor:pointer;
+    transition:all .14s ease;
+  }
+  .vitals-range-btn.active{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:700;}
+  .vitals-legend-row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;}
+  .vitals-legend-pill{
+    display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;
+    font-size:11px;font-weight:700;border:1.5px solid var(--line);background:var(--surface);
+    color:var(--ink);cursor:pointer;transition:all .14s ease;user-select:none;
+  }
+  .vitals-legend-pill.inactive{opacity:.42;filter:grayscale(.7);}
+  .vitals-legend-pill.pa{border-color:#C83E2B;background:#fef2f2;color:#991b1b;}
+  .vitals-legend-pill.fc{border-color:#D97706;background:#fffbeb;color:#92400e;}
+  .vitals-legend-pill.spo2{border-color:#2563EB;background:#eff6ff;color:#1d4ed8;}
+  .vitals-inspector{
+    background:var(--bg);border:1px solid var(--line-strong);border-radius:var(--radius-sm);
+    padding:8px 10px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;
+    gap:8px;flex-wrap:wrap;font-size:11.5px;
+  }
+  .vitals-chart-box{
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);
+    padding:8px 6px 4px;margin-bottom:10px;
+  }
+  .vitals-chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+  .vitals-table-list{
+    max-height:190px;overflow-y:auto;border:1px solid var(--line);border-radius:var(--radius-sm);
+    background:var(--surface);
+  }
+  .vitals-table-row{
+    display:grid;grid-template-columns:1.1fr 1fr .8fr .8fr;gap:6px;align-items:center;
+    padding:7px 10px;font-size:11.5px;border-bottom:1px solid var(--line);cursor:pointer;
+    transition:background .12s ease;
+  }
+  .vitals-table-row:last-child{border-bottom:none;}
+  .vitals-table-row:hover{background:var(--bg);}
+  .vitals-table-row.active{background:var(--primary-soft);font-weight:700;}
+  .vitals-table-head{
+    font-size:10px;font-weight:700;text-transform:uppercase;color:var(--ink-soft);
+    background:var(--bg-tint);cursor:default;position:sticky;top:0;z-index:1;
+  }
+  .vitals-table-head:hover{background:var(--bg-tint);}
   .evo-section-block{margin-top:8px;}
   .evo-section-title{font-size:var(--fs-xs);font-weight:700;color:var(--ink);margin-bottom:3px;text-transform:uppercase;letter-spacing:.3px;}
   .evo-section-text{
@@ -854,6 +920,210 @@
   .cal-day.empty{background:transparent;border-color:transparent;pointer-events:none;height:44px;min-height:44px;max-height:44px;}
   .cal-day-num{font-size:12px;font-weight:600;line-height:1;}
   .cal-day-dots{height:12px;display:flex;align-items:center;justify-content:center;gap:2px;margin-top:2px;}
+  /* Seletor Mês / Semana / Dia + Grade Semanal + Faixa Diária */
+  .agenda-cal-card{padding:12px 12px 14px;}
+  .agenda-view-switcher{
+    display:grid;grid-template-columns:repeat(3,1fr);gap:4px;
+    background:var(--bg-tint);border:1px solid var(--line);border-radius:999px;
+    padding:4px;margin-bottom:12px;
+  }
+  .agenda-view-btn{
+    border:none;background:transparent;color:var(--ink-soft);
+    font-family:inherit;font-size:12.5px;font-weight:600;
+    padding:7px 8px;border-radius:999px;cursor:pointer;
+    transition:all .16s ease;text-align:center;line-height:1.1;
+  }
+  .agenda-view-btn:hover{color:var(--ink);}
+  .agenda-view-btn.active{
+    background:var(--primary);color:#fff;font-weight:700;
+    box-shadow:0 2px 8px rgba(0,0,0,.16);
+  }
+  .agenda-cal-head-row{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    margin-bottom:6px;flex-wrap:wrap;
+  }
+  .agenda-cal-period-title{
+    font-family:'Fraunces',serif;font-size:17px;font-weight:700;color:var(--ink);
+    line-height:1.2;cursor:pointer;
+  }
+  .agenda-cal-nav-tools{display:flex;align-items:center;gap:4px;margin-left:auto;}
+  .agenda-cal-today-btn{
+    border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);
+    font-family:inherit;font-size:11.5px;font-weight:700;padding:4px 10px;
+    border-radius:999px;cursor:pointer;transition:all .14s ease;
+  }
+  .agenda-cal-today-btn:hover{background:var(--bg-tint);border-color:var(--primary);}
+  .agenda-cal-arrow-btn{
+    width:28px;height:28px;border:1px solid var(--line);background:var(--surface);
+    color:var(--ink);border-radius:999px;font-size:16px;font-weight:700;
+    display:inline-flex;align-items:center;justify-content:center;cursor:pointer;
+    transition:all .14s ease;line-height:1;padding:0;
+  }
+  .agenda-cal-arrow-btn:hover{background:var(--bg-tint);border-color:var(--primary);color:var(--primary-deep);}
+  .agenda-cal-sub-row{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    margin-bottom:10px;flex-wrap:wrap;
+  }
+  .agenda-cal-summary{font-size:11.5px;color:var(--ink-soft);font-weight:500;}
+  .agenda-cal-sub-actions{display:flex;align-items:center;gap:6px;margin-left:auto;flex-wrap:wrap;}
+  .agenda-week-cfg-btn{
+    border:1px solid var(--line-strong);background:var(--bg);color:var(--ink-soft);
+    font-family:inherit;font-size:10.5px;font-weight:700;padding:4px 9px;
+    border-radius:999px;cursor:pointer;transition:all .14s ease;white-space:nowrap;
+    display:inline-flex;align-items:center;gap:4px;
+  }
+  .agenda-week-cfg-btn:hover{border-color:var(--primary);color:var(--primary-deep);background:var(--primary-soft);}
+  .agenda-cal-new-btn{
+    border:none;background:var(--primary);color:#fff;
+    font-family:inherit;font-size:11px;font-weight:700;padding:5px 11px;
+    border-radius:999px;cursor:pointer;white-space:nowrap;
+    box-shadow:0 2px 6px rgba(0,0,0,.12);transition:filter .14s ease;
+  }
+  .agenda-cal-new-btn:hover{filter:brightness(1.06);}
+  .cal-week-wrap{
+    overflow-x:auto;-webkit-overflow-scrolling:touch;
+    margin:0 -4px;padding:2px 4px 4px;
+  }
+  .cal-week-grid{
+    display:grid;grid-template-columns:repeat(7,minmax(58px,1fr));
+    gap:5px;align-items:start;
+  }
+  .cal-week-col{display:flex;flex-direction:column;gap:4px;min-width:0;}
+  .cal-week-head{
+    text-align:center;padding:5px 2px 6px;border-radius:9px 9px 4px 4px;
+    cursor:pointer;border:1px solid transparent;border-bottom:3px solid var(--line-strong);
+    background:var(--bg);transition:all .14s ease;user-select:none;
+  }
+  .cal-week-head:hover{background:var(--bg-tint);}
+  .cal-week-head.is-today{background:var(--primary-soft);border-color:var(--line-strong);}
+  .cal-week-head.is-selected{
+    background:var(--primary-soft);border-color:var(--primary);
+    box-shadow:0 0 0 1.5px var(--primary);
+  }
+  .cal-week-head .wk-dow{
+    font-size:9px;font-weight:700;text-transform:uppercase;color:var(--ink-soft);
+    letter-spacing:.3px;line-height:1.1;
+  }
+  .cal-week-head .wk-num{
+    font-size:13.5px;font-weight:800;color:var(--ink);line-height:1.25;margin:2px 0;
+  }
+  .cal-week-head.is-today .wk-num{color:var(--primary-deep);}
+  .cal-week-head .wk-cnt{
+    font-size:9.5px;font-weight:700;color:var(--ink-soft);line-height:1.1;
+    display:flex;align-items:center;justify-content:center;gap:2px;
+  }
+  .cal-week-slot{
+    padding:5px 4px;border-radius:8px;font-size:9.5px;line-height:1.25;
+    cursor:pointer;text-align:left;overflow:hidden;
+    transition:transform .12s ease,box-shadow .12s ease;
+    border:1.5px dashed var(--accent);background:var(--accent-soft2);color:var(--ink);
+  }
+  .cal-week-slot:hover{transform:translateY(-1px);box-shadow:0 2px 6px rgba(0,0,0,.09);}
+  .cal-week-slot.done{
+    border:1px solid var(--success-line);background:var(--success-soft);color:var(--success-ink);
+  }
+  .cal-week-slot.canceled{
+    border:1px dashed var(--danger-line);background:var(--danger-soft);
+    color:var(--danger);opacity:.72;text-decoration:line-through;
+  }
+  .cal-week-slot.vacation{
+    border:1.5px dashed #f59e0b;background:#fffbeb;color:#92400e;font-weight:700;text-align:center;
+  }
+  .cal-week-slot .wk-time-row{
+    display:flex;align-items:center;justify-content:space-between;gap:2px;
+    font-family:'IBM Plex Mono',monospace;font-size:9px;font-weight:700;margin-bottom:2px;
+  }
+  .cal-week-slot .wk-name{
+    font-size:9.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .cal-week-group{
+    border:1px solid var(--primary);border-radius:8px;overflow:hidden;
+    background:var(--surface);cursor:pointer;transition:transform .12s ease,box-shadow .12s ease;
+  }
+  .cal-week-group:hover{transform:translateY(-1px);box-shadow:0 2px 6px rgba(0,0,0,.1);}
+  .cal-week-group-head{
+    display:flex;align-items:center;justify-content:space-between;gap:2px;
+    padding:3px 4px;background:var(--primary);color:#fff;
+    font-family:'IBM Plex Mono',monospace;font-size:8.5px;font-weight:700;
+    white-space:nowrap;
+  }
+  .cal-week-group-head span{white-space:nowrap;flex-shrink:0;}
+  .cal-week-group-item{
+    padding:3px 4px;font-size:9px;font-weight:700;color:var(--ink);
+    border-top:1px dashed var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    background:var(--bg);
+  }
+  .cal-week-group-item.done{background:var(--success-soft);color:var(--success-ink);}
+  .cal-week-free{
+    border:1px dashed var(--line-strong);border-radius:8px;padding:10px 2px;
+    text-align:center;font-size:9.5px;font-weight:600;color:var(--ink-soft);
+    background:var(--surface);opacity:.78;cursor:pointer;transition:all .14s ease;
+  }
+  .cal-week-free:hover{opacity:1;border-color:var(--primary);color:var(--primary-deep);background:var(--primary-soft);}
+  .cal-day-strip{
+    display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;
+  }
+  .cal-day-pill{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    padding:7px 2px;border-radius:10px;border:1px solid var(--line);
+    background:var(--bg);cursor:pointer;transition:all .14s ease;user-select:none;
+  }
+  .cal-day-pill:hover{border-color:var(--primary);background:var(--bg-tint);}
+  .cal-day-pill.is-today{border-color:var(--primary);font-weight:700;}
+  .cal-day-pill.is-selected{
+    background:var(--primary);color:#fff;border-color:var(--primary-deep);
+    box-shadow:0 2px 8px rgba(0,0,0,.15);
+  }
+  .cal-day-pill .dp-dow{font-size:9.5px;font-weight:700;text-transform:uppercase;color:var(--ink-soft);}
+  .cal-day-pill .dp-num{font-size:14px;font-weight:800;color:var(--ink);line-height:1.15;}
+  .cal-day-pill .dp-meta{font-size:9px;font-weight:700;color:var(--primary-deep);min-height:13px;display:flex;align-items:center;gap:2px;}
+  .cal-day-pill.is-selected .dp-dow,
+  .cal-day-pill.is-selected .dp-num,
+  .cal-day-pill.is-selected .dp-meta{color:#fff;}
+  .week-start-opt{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:10px 12px;border:1.5px solid var(--line);border-radius:var(--radius-sm);
+    background:var(--bg);cursor:pointer;margin-bottom:8px;transition:all .14s ease;
+  }
+  .week-start-opt:hover{border-color:var(--primary);background:var(--bg-tint);}
+  .week-start-opt.active{border-color:var(--primary);background:var(--primary-soft);}
+  .week-start-opt-title{font-size:13px;font-weight:700;color:var(--ink);}
+  .week-start-opt-sub{font-size:11px;color:var(--ink-soft);margin-top:2px;font-family:'IBM Plex Mono',monospace;}
+  /* Remarcação em bloco / sessões futuras (estilo Google Agenda) */
+  .resched-scope-box{
+    margin-top:12px;padding:10px 12px;border-radius:var(--radius-sm);
+    background:var(--bg);border:1.5px solid var(--line-strong);
+  }
+  .resched-scope-title{
+    font-size:12px;font-weight:700;color:var(--primary-deep);
+    display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;
+  }
+  .resched-scope-opt{
+    display:flex;align-items:flex-start;gap:8px;padding:7px 9px;border-radius:8px;
+    border:1px solid var(--line);background:var(--surface);cursor:pointer;
+    margin-bottom:6px;transition:all .14s ease;
+  }
+  .resched-scope-opt:last-of-type{margin-bottom:0;}
+  .resched-scope-opt:hover{border-color:var(--primary);background:var(--bg-tint);}
+  .resched-scope-opt.active{border-color:var(--primary);background:var(--primary-soft);}
+  .resched-scope-opt input[type="radio"]{margin:2px 0 0;accent-color:var(--primary);width:15px;height:15px;flex-shrink:0;cursor:pointer;}
+  .resched-scope-lbl{font-size:12px;font-weight:700;color:var(--ink);line-height:1.25;}
+  .resched-scope-sub{font-size:10.5px;color:var(--ink-soft);margin-top:2px;line-height:1.3;}
+  .resched-custom-list{
+    margin-top:8px;max-height:150px;overflow-y:auto;border:1px solid var(--line);
+    border-radius:8px;background:var(--surface);padding:4px;
+  }
+  .resched-custom-item{
+    display:flex;align-items:center;gap:8px;padding:5px 7px;border-radius:6px;
+    font-size:11.5px;color:var(--ink);cursor:pointer;border-bottom:1px solid var(--line);
+  }
+  .resched-custom-item:last-child{border-bottom:none;}
+  .resched-custom-item:hover{background:var(--bg);}
+  .resched-custom-item input[type="checkbox"]{accent-color:var(--primary);width:15px;height:15px;flex-shrink:0;cursor:pointer;}
+  .resched-preview-pill{
+    margin-top:8px;padding:6px 9px;border-radius:8px;font-size:11px;line-height:1.35;
+    background:var(--accent-soft2);border:1px dashed var(--accent);color:var(--accent-ink);font-weight:600;
+  }
   .dow-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:6px;}
   .dow-chip{
     display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -2288,17 +2558,18 @@
       </div>
 
       <div class="month-nav">
-        <button onclick="shiftAgendaMonth(-1)" aria-label="Mês anterior">&lsaquo;</button>
-        <div class="label" id="agendaMonthLabel">-</div>
-        <button onclick="shiftAgendaMonth(1)" aria-label="Próximo mês">&rsaquo;</button>
+        <button onclick="shiftAgendaMonth(-1)" aria-label="Período anterior">&lsaquo;</button>
+        <div class="label" id="agendaMonthLabel" onclick="resetAgendaToToday()" style="cursor:pointer;" title="Toque para voltar a hoje">-</div>
+        <button onclick="shiftAgendaMonth(1)" aria-label="Próximo período">&rsaquo;</button>
+        <button type="button" class="btn small ghost" style="width:auto;padding:3px 10px;font-size:11.5px;font-weight:700;margin-left:4px;border-color:var(--line-strong);" onclick="resetAgendaToToday()" title="Ir para a data de hoje">Hoje</button>
       </div>
 
       <div id="agendaBirthdayBanner"></div>
 
       <div class="agenda-kpi-grid">
-        <div class="agenda-kpi-card" id="agendaKpiCardTotal" onclick="setAgendaStatusFilter('')" title="Ver todos os agendamentos do mês">
+        <div class="agenda-kpi-card" id="agendaKpiCardTotal" onclick="setAgendaStatusFilter('')" title="Ver todos os agendamentos do período">
           <span class="n" id="agendaKpiTotal">0</span>
-          <span class="t">Agendados</span>
+          <span class="t" id="agendaKpiTotalLabel">Total Mês</span>
         </div>
         <div class="agenda-kpi-card" id="agendaKpiCardPending" onclick="setAgendaStatusFilter('Agendado')" title="Filtrar sessões a realizar">
           <span class="n" id="agendaKpiPending" style="color:var(--accent-ink);">0</span>
@@ -2329,10 +2600,26 @@
         </button>
       </div>
 
-      <div class="card" style="padding:12px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-          <span style="font-size:11.5px;font-weight:700;color:var(--ink-soft);text-transform:uppercase;">Calendário de Agendamentos</span>
-          <span style="font-size:11px;color:var(--ink-faint);">Toque em um dia para filtrar</span>
+      <div class="card agenda-cal-card">
+        <div class="agenda-view-switcher" role="tablist" aria-label="Visualização do calendário">
+          <button type="button" id="agendaViewBtnMonth" class="agenda-view-btn active" role="tab" aria-selected="true" onclick="setAgendaViewMode('month')">Mês</button>
+          <button type="button" id="agendaViewBtnWeek" class="agenda-view-btn" role="tab" aria-selected="false" onclick="setAgendaViewMode('week')">Semana</button>
+          <button type="button" id="agendaViewBtnDay" class="agenda-view-btn" role="tab" aria-selected="false" onclick="setAgendaViewMode('day')">Dia</button>
+        </div>
+        <div class="agenda-cal-head-row">
+          <div class="agenda-cal-period-title" id="agendaCalPeriodTitle" onclick="resetAgendaToToday()" title="Toque para voltar a hoje">-</div>
+          <div class="agenda-cal-nav-tools">
+            <button type="button" class="agenda-cal-today-btn" onclick="resetAgendaToToday()" title="Ir para a data de hoje">Hoje</button>
+            <button type="button" class="agenda-cal-arrow-btn" onclick="shiftAgendaMonth(-1)" aria-label="Período anterior">&lsaquo;</button>
+            <button type="button" class="agenda-cal-arrow-btn" onclick="shiftAgendaMonth(1)" aria-label="Próximo período">&rsaquo;</button>
+          </div>
+        </div>
+        <div class="agenda-cal-sub-row">
+          <span class="agenda-cal-summary" id="agendaCalSummary">Toque em um dia para filtrar</span>
+          <div class="agenda-cal-sub-actions">
+            <button type="button" id="agendaWeekStartBtn" class="agenda-week-cfg-btn" onclick="openWeekStartSettingsModal()" title="Escolher em qual dia a semana começa no calendário">⚙ Seg→Dom</button>
+            <button type="button" class="agenda-cal-new-btn" onclick="openScheduleModal('', agendaSelectedDay || agendaAnchorDate)">+ Novo</button>
+          </div>
         </div>
         <div id="agendaCalendarGrid"></div>
       </div>
@@ -2618,8 +2905,18 @@ var schedules = [];
 var exercises = [];
 var routines = [];
 var currentMonth = new Date();
+var AGENDA_VIEW_MODE_KEY = 'ff_agenda_view_mode';
+var CAL_WEEK_START_KEY = 'ff_cal_week_start';
 var agendaMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
-var agendaSelectedDay = isoDate(new Date());
+var agendaAnchorDate = isoDate(new Date());
+var agendaViewMode = (function(){
+  try{
+    var v = localStorage.getItem(AGENDA_VIEW_MODE_KEY);
+    if(v === 'month' || v === 'week' || v === 'day') return v;
+  }catch(e){}
+  return 'month';
+})();
+var agendaSelectedDay = agendaViewMode === 'day' ? agendaAnchorDate : null;
 var schedModalMode = 'single'; // 'single' ou 'batch'
 var currentTab = 'agenda';
 var _modalStatePushed = false;
@@ -5240,6 +5537,7 @@ function renderSinglePatientCardHtml(p){
         '<button class="btn-pill primary-terracotta" onclick="openScheduleModal(\''+p.id+'\')"><span>&#128197;</span> Agendar</button>' +
         '<button class="btn-pill primary-accent" onclick="openNewEvolution(\''+p.id+'\')"><span>&#129658;</span> Evolução</button>' +
         '<button class="btn-pill outline" onclick="openPatientEvolutions(\''+p.id+'\')"><span>&#128203;</span> Evoluções</button>' +
+        '<button class="btn-pill outline" onclick="openVitalSignsHistoryModal(\''+p.id+'\')"><span>&#128200;</span> Histórico de sinais vitais</button>' +
         '<button class="btn-pill outline" onclick="openPatientForm(\''+p.id+'\')"><span>&#128100;</span> Dados cadastrais</button>' +
         '<button class="btn-pill outline" onclick="openPatientFilesModal(\''+p.id+'\', \'exame\')"><span>&#128221;</span> Exames</button>' +
         '<button class="btn-pill outline" onclick="openPatientFilesModal(\''+p.id+'\', \'documento\')"><span>&#128193;</span> Documentos</button>' +
@@ -6571,6 +6869,9 @@ function renderEvolutionsTab(){
   }
 
   container.innerHTML = list.map(function(ev){
+    var evPat = findPatientForEvolution(ev);
+    var evPatRef = (evPat && evPat.id) ? evPat.id : (ev.pacienteId || ev.pacienteNome || '');
+    var safePatRef = escapeHtml(evPatRef).replace(/'/g, "\\'");
     return '<div class="evo-card">' +
       '<div class="evo-card-head">' +
         '<div>' +
@@ -6581,6 +6882,7 @@ function renderEvolutionsTab(){
           (ev.pa ? '<span class="badge-vital pa">PA: '+escapeHtml(ev.pa)+'</span>' : '') +
           (ev.fc ? '<span class="badge-vital fc">FC: '+escapeHtml(ev.fc)+'</span>' : '') +
           (ev.spo2 ? '<span class="badge-vital spo2" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:2px 6px;border-radius:4px;font-weight:700;font-size:11px;">SPO2: '+escapeHtml(ev.spo2)+(String(ev.spo2).indexOf('%')>-1?'':'%')+'</span>' : '') +
+          (evPatRef ? '<button type="button" class="btn-vital-chart" onclick="openVitalSignsHistoryModal(\''+safePatRef+'\', \''+escapeHtml(ev.id)+'\')" title="Ver gráfico do histórico de sinais vitais">&#128200; Histórico</button>' : '') +
         '</div>' +
       '</div>' +
       (ev.estadoClinico ? '<div class="evo-section-block"><div class="evo-section-title">Estado Clínico Geral</div><div class="evo-section-text">'+escapeHtml(ev.estadoClinico)+'</div></div>' : '') +
@@ -6991,6 +7293,469 @@ async function deleteEvolution(id){
 }
 
 /* Modal de Histórico de Evoluções de um Paciente */
+/* ---------- Histórico de Sinais Vitais (PA, FC, SpO2) ---------- */
+function parseBloodPressure(raw){
+  if(raw === null || raw === undefined) return null;
+  var txt = String(raw).trim();
+  if(!txt) return null;
+  var m = txt.match(/(\d+(?:[.,]\d+)?)\s*[\/xX×\-]\s*(\d+(?:[.,]\d+)?)/);
+  if(!m) return null;
+  var sys = parseFloat(m[1].replace(',', '.'));
+  var dia = parseFloat(m[2].replace(',', '.'));
+  if(!isFinite(sys) || !isFinite(dia) || sys <= 0 || dia <= 0) return null;
+  if(sys <= 30 && dia <= 20){
+    sys = sys * 10;
+    dia = dia * 10;
+  }
+  sys = Math.round(sys);
+  dia = Math.round(dia);
+  if(sys < 40 || sys > 300 || dia < 20 || dia > 200) return null;
+  if(sys < dia){ var tmp = sys; sys = dia; dia = tmp; }
+  return { sys: sys, dia: dia, raw: txt, label: sys + '/' + dia };
+}
+
+function parseHeartRate(raw){
+  if(raw === null || raw === undefined) return null;
+  var txt = String(raw).trim();
+  if(!txt) return null;
+  var m = txt.match(/(\d+(?:[.,]\d+)?)/);
+  if(!m) return null;
+  var n = Math.round(parseFloat(m[1].replace(',', '.')));
+  if(!isFinite(n) || n < 20 || n > 250) return null;
+  return n;
+}
+
+function parseSpo2(raw){
+  if(raw === null || raw === undefined) return null;
+  var txt = String(raw).trim();
+  if(!txt) return null;
+  var m = txt.match(/(\d+(?:[.,]\d+)?)/);
+  if(!m) return null;
+  var n = Math.round(parseFloat(m[1].replace(',', '.')) * 10) / 10;
+  if(!isFinite(n) || n < 40 || n > 100) return null;
+  return n;
+}
+
+function getPatientVitalHistory(patientRef){
+  var p = patients.find(function(x){ return x.id === patientRef; }) || findPatientByName(patientRef);
+  var normRef = normName(patientRef);
+  var matched = (evolutions || []).filter(function(ev){
+    if(!ev) return false;
+    if(p){
+      if(ev.pacienteId && ev.pacienteId === p.id) return true;
+      var resolved = findPatientForEvolution(ev);
+      if(resolved && resolved.id === p.id) return true;
+    } else if(patientRef){
+      if(ev.pacienteId === patientRef) return true;
+      if(normRef && normName(ev.pacienteNome) === normRef) return true;
+    }
+    return false;
+  });
+
+  return matched.map(function(ev){
+    var pa = parseBloodPressure(ev.pa);
+    var fc = parseHeartRate(ev.fc);
+    var spo2 = parseSpo2(ev.spo2);
+    return {
+      id: ev.id || '',
+      data: ev.data || '',
+      hora: ev.hora || '',
+      sortKey: String(ev.data || '') + ' ' + String(ev.hora || '00:00'),
+      pa: pa,
+      fc: fc,
+      spo2: spo2,
+      paRaw: ev.pa ? String(ev.pa).trim() : '',
+      fcRaw: ev.fc ? String(ev.fc).trim() : '',
+      spo2Raw: ev.spo2 ? String(ev.spo2).trim() : '',
+      estadoClinico: ev.estadoClinico ? String(ev.estadoClinico).trim() : ''
+    };
+  }).filter(function(item){
+    return item.pa !== null || item.fc !== null || item.spo2 !== null;
+  }).sort(function(a, b){
+    return a.sortKey.localeCompare(b.sortKey);
+  });
+}
+
+function filterVitalHistoryByRange(points, rangeKey){
+  var list = (points || []).slice();
+  if(!list.length || !rangeKey || rangeKey === 'all') return list;
+  if(rangeKey === 'last10') return list.slice(-10);
+  var days = rangeKey === '30d' ? 30 : (rangeKey === '90d' ? 90 : 0);
+  if(days > 0){
+    var latestIso = list[list.length - 1].data || isoDate(new Date());
+    var refDate = new Date(latestIso + 'T12:00:00');
+    if(isNaN(refDate.getTime())) refDate = new Date();
+    refDate.setDate(refDate.getDate() - days);
+    var cutoffIso = isoDate(refDate);
+    var filtered = list.filter(function(pt){ return !pt.data || pt.data >= cutoffIso; });
+    return filtered.length ? filtered : list;
+  }
+  return list;
+}
+
+function buildVitalSignsChartSvg(points, opts){
+  opts = opts || {};
+  var showPa = opts.showPa !== false;
+  var showFc = opts.showFc !== false;
+  var showSpo2 = opts.showSpo2 !== false;
+  var n = (points || []).length;
+  if(n === 0) return '';
+
+  var selectedIdx = (typeof opts.selectedIdx === 'number' && opts.selectedIdx >= 0 && opts.selectedIdx < n)
+    ? opts.selectedIdx
+    : (n - 1);
+
+  var vals = [];
+  points.forEach(function(pt){
+    if(showPa && pt.pa){ vals.push(pt.pa.sys); vals.push(pt.pa.dia); }
+    if(showFc && pt.fc !== null) vals.push(pt.fc);
+    if(showSpo2 && pt.spo2 !== null) vals.push(pt.spo2);
+  });
+  if(vals.length === 0){
+    return '<div style="text-align:center;padding:24px 12px;font-size:12px;color:var(--ink-soft);">Nenhum dado disponível para os sinais selecionados.</div>';
+  }
+
+  var rawMin = Math.min.apply(null, vals);
+  var rawMax = Math.max.apply(null, vals);
+  var minY = Math.max(0, Math.floor((rawMin - 10) / 10) * 10);
+  var maxY = Math.ceil((rawMax + 10) / 10) * 10;
+  if(maxY - minY < 40){
+    var mid = Math.round((maxY + minY) / 2);
+    minY = Math.max(0, Math.floor((mid - 20) / 10) * 10);
+    maxY = minY + 40;
+  }
+
+  var W = Math.max(380, n * 58 + 56);
+  var H = 224;
+  var padL = 38, padR = 34, padT = 22, padB = 38;
+  var plotW = W - padL - padR;
+  var plotH = H - padT - padB;
+
+  function xAt(i){
+    if(n === 1) return padL + plotW / 2;
+    return padL + (i / (n - 1)) * plotW;
+  }
+  function yAt(v){
+    return padT + (1 - (v - minY) / (maxY - minY)) * plotH;
+  }
+
+  var svg = '<svg class="vitals-svg" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;min-width:' + W + 'px;height:' + H + 'px;display:block;" role="img" aria-label="Gráfico temporal de sinais vitais">';
+
+  var ticks = 4;
+  for(var t = 0; t <= ticks; t++){
+    var vTick = Math.round(minY + ((maxY - minY) * t) / ticks);
+    var yTick = yAt(vTick);
+    svg += '<line x1="' + padL + '" y1="' + yTick.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + yTick.toFixed(1) + '" stroke="#e5dcd3" stroke-width="1" stroke-dasharray="' + (t === 0 ? '' : '3 3') + '" />';
+    svg += '<text x="' + (padL - 6) + '" y="' + (yTick + 3.5).toFixed(1) + '" text-anchor="end" font-size="9.5" font-family="IBM Plex Mono, monospace" fill="#7c6f64">' + vTick + '</text>';
+  }
+
+  if(showSpo2 && 95 > minY && 95 < maxY){
+    var y95 = yAt(95);
+    svg += '<line x1="' + padL + '" y1="' + y95.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y95.toFixed(1) + '" stroke="#93c5fd" stroke-width="1" stroke-dasharray="2 3" />';
+    svg += '<text x="' + (padL + 4) + '" y="' + (y95 - 3).toFixed(1) + '" text-anchor="start" font-size="8" font-weight="700" fill="#2563EB" fill-opacity="0.78">Ref. SpO₂ 95%</text>';
+  }
+
+  var selX = xAt(selectedIdx);
+  svg += '<line x1="' + selX.toFixed(1) + '" y1="' + padT + '" x2="' + selX.toFixed(1) + '" y2="' + (H - padB) + '" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="3 3" />';
+
+  if(showPa){
+    var paPts = [];
+    points.forEach(function(pt, i){
+      if(pt.pa) paPts.push({ i: i, x: xAt(i), ySys: yAt(pt.pa.sys), yDia: yAt(pt.pa.dia), pa: pt.pa });
+    });
+    if(paPts.length >= 2){
+      var bandCoords = paPts.map(function(p){ return p.x.toFixed(1) + ',' + p.ySys.toFixed(1); })
+        .concat(paPts.slice().reverse().map(function(p){ return p.x.toFixed(1) + ',' + p.yDia.toFixed(1); }))
+        .join(' ');
+      svg += '<polygon points="' + bandCoords + '" fill="rgba(200,62,43,0.10)" />';
+      svg += '<polyline fill="none" stroke="#C83E2B" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="' +
+        paPts.map(function(p){ return p.x.toFixed(1) + ',' + p.ySys.toFixed(1); }).join(' ') + '" />';
+      svg += '<polyline fill="none" stroke="#E07A5F" stroke-width="2" stroke-dasharray="4 3" stroke-linejoin="round" stroke-linecap="round" points="' +
+        paPts.map(function(p){ return p.x.toFixed(1) + ',' + p.yDia.toFixed(1); }).join(' ') + '" />';
+    }
+    paPts.forEach(function(p){
+      var isSel = p.i === selectedIdx;
+      svg += '<line x1="' + p.x.toFixed(1) + '" y1="' + p.ySys.toFixed(1) + '" x2="' + p.x.toFixed(1) + '" y2="' + p.yDia.toFixed(1) + '" stroke="#C83E2B" stroke-opacity="' + (isSel ? '0.45' : '0.24') + '" stroke-width="' + (isSel ? '6' : '4') + '" stroke-linecap="round" />';
+      if(isSel){
+        svg += '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.ySys.toFixed(1) + '" r="8" fill="rgba(200,62,43,0.18)" />';
+      }
+      svg += '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.ySys.toFixed(1) + '" r="' + (isSel ? '5.2' : '4.2') + '" fill="#C83E2B" stroke="#fff" stroke-width="1.5" />';
+      svg += '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.yDia.toFixed(1) + '" r="' + (isSel ? '4.5' : '3.6') + '" fill="#fff" stroke="#C83E2B" stroke-width="1.8" />';
+      if(isSel || n <= 6){
+        svg += '<text x="' + p.x.toFixed(1) + '" y="' + (p.ySys - 7).toFixed(1) + '" text-anchor="middle" font-size="8.5" font-weight="700" font-family="IBM Plex Mono, monospace" fill="#991b1b">' + p.pa.label + '</text>';
+      }
+    });
+  }
+
+  if(showFc){
+    var fcPts = [];
+    points.forEach(function(pt, i){
+      if(pt.fc !== null) fcPts.push({ i: i, x: xAt(i), y: yAt(pt.fc), val: pt.fc });
+    });
+    if(fcPts.length >= 2){
+      svg += '<polyline fill="none" stroke="#D97706" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" points="' +
+        fcPts.map(function(p){ return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' ') + '" />';
+    }
+    fcPts.forEach(function(p){
+      var isSel = p.i === selectedIdx;
+      var r = isSel ? 5.6 : 4.5;
+      if(isSel){
+        svg += '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="8.5" fill="rgba(217,119,6,0.18)" />';
+      }
+      var dPts = p.x.toFixed(1) + ',' + (p.y - r).toFixed(1) + ' ' +
+        (p.x + r).toFixed(1) + ',' + p.y.toFixed(1) + ' ' +
+        p.x.toFixed(1) + ',' + (p.y + r).toFixed(1) + ' ' +
+        (p.x - r).toFixed(1) + ',' + p.y.toFixed(1);
+      svg += '<polygon points="' + dPts + '" fill="#D97706" stroke="#fff" stroke-width="1.3" />';
+      if(isSel || n <= 6){
+        svg += '<text x="' + p.x.toFixed(1) + '" y="' + (p.y + 13).toFixed(1) + '" text-anchor="middle" font-size="8.5" font-weight="700" font-family="IBM Plex Mono, monospace" fill="#92400e">' + p.val + '</text>';
+      }
+    });
+  }
+
+  if(showSpo2){
+    var spPts = [];
+    points.forEach(function(pt, i){
+      if(pt.spo2 !== null) spPts.push({ i: i, x: xAt(i), y: yAt(pt.spo2), val: pt.spo2 });
+    });
+    if(spPts.length >= 2){
+      svg += '<polyline fill="none" stroke="#2563EB" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" points="' +
+        spPts.map(function(p){ return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' ') + '" />';
+    }
+    spPts.forEach(function(p){
+      var isSel = p.i === selectedIdx;
+      var r = isSel ? 5.6 : 4.6;
+      if(isSel){
+        svg += '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="8.5" fill="rgba(37,99,235,0.18)" />';
+      }
+      var tPts = p.x.toFixed(1) + ',' + (p.y - r).toFixed(1) + ' ' +
+        (p.x + r).toFixed(1) + ',' + (p.y + r * 0.85).toFixed(1) + ' ' +
+        (p.x - r).toFixed(1) + ',' + (p.y + r * 0.85).toFixed(1);
+      svg += '<polygon points="' + tPts + '" fill="#2563EB" stroke="#fff" stroke-width="1.3" />';
+      if(isSel || n <= 6){
+        svg += '<text x="' + p.x.toFixed(1) + '" y="' + (p.y - 8).toFixed(1) + '" text-anchor="middle" font-size="8.5" font-weight="700" font-family="IBM Plex Mono, monospace" fill="#1d4ed8">' + p.val + '%</text>';
+      }
+    });
+  }
+
+  var colW = n > 1 ? Math.max(24, plotW / (n - 1)) : plotW;
+  points.forEach(function(pt, i){
+    var cx = xAt(i);
+    var isSel = i === selectedIdx;
+    var dtShort = pt.data && pt.data.length >= 10 ? (pt.data.slice(8, 10) + '/' + pt.data.slice(5, 7)) : ('#' + (i + 1));
+    svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 18) + '" text-anchor="middle" font-size="9.5" font-weight="' + (isSel ? '800' : '600') + '" fill="' + (isSel ? '#111827' : '#7c6f64') + '">' + escapeHtml(dtShort) + '</text>';
+    if(pt.hora){
+      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 7) + '" text-anchor="middle" font-size="8" fill="#9ca3af">' + escapeHtml(String(pt.hora).slice(0, 5)) + '</text>';
+    }
+    var rx = Math.max(padL - 8, cx - colW / 2);
+    var rw = Math.min(colW, W - padR + 8 - rx);
+    svg += '<rect x="' + rx.toFixed(1) + '" y="' + padT + '" width="' + Math.max(18, rw).toFixed(1) + '" height="' + (H - padT - 4) + '" fill="transparent" style="cursor:pointer;" onclick="selectVitalHistoryPoint(' + i + ')" />';
+  });
+
+  svg += '</svg>';
+  return svg;
+}
+
+var _vitalHistoryState = null;
+
+function openVitalSignsHistoryModal(patientRef, focusEvoId, returnToEvolutions){
+  var p = patients.find(function(x){ return x.id === patientRef; }) || findPatientByName(patientRef);
+  var allPoints = getPatientVitalHistory(patientRef);
+  var selIdx = allPoints.length > 0 ? allPoints.length - 1 : -1;
+  if(focusEvoId && allPoints.length > 0){
+    var foundIdx = allPoints.findIndex(function(pt){ return pt.id === focusEvoId; });
+    if(foundIdx >= 0) selIdx = foundIdx;
+  }
+  _vitalHistoryState = {
+    patientRef: p ? p.id : patientRef,
+    patientObj: p || null,
+    patientName: p ? getPatientDisplayName(p) : String(patientRef || 'Paciente'),
+    returnToEvolutions: !!returnToEvolutions,
+    range: 'all',
+    showPa: true,
+    showFc: true,
+    showSpo2: true,
+    focusEvoId: focusEvoId || '',
+    selectedIdx: selIdx
+  };
+  var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
+    '<div class="modal" style="max-width:540px;">' +
+      '<div class="grabber"></div>' +
+      '<div id="vitalHistoryModalBody"></div>' +
+    '</div>' +
+  '</div>';
+  openModal(html);
+  renderVitalSignsHistoryModalContent();
+}
+
+function toggleVitalSeries(key){
+  if(!_vitalHistoryState) return;
+  var next = {
+    pa: _vitalHistoryState.showPa,
+    fc: _vitalHistoryState.showFc,
+    spo2: _vitalHistoryState.showSpo2
+  };
+  next[key] = !next[key];
+  if(!next.pa && !next.fc && !next.spo2) return;
+  _vitalHistoryState.showPa = next.pa;
+  _vitalHistoryState.showFc = next.fc;
+  _vitalHistoryState.showSpo2 = next.spo2;
+  renderVitalSignsHistoryModalContent();
+}
+
+function setVitalHistoryRange(rangeKey){
+  if(!_vitalHistoryState) return;
+  _vitalHistoryState.range = rangeKey || 'all';
+  _vitalHistoryState.focusEvoId = '';
+  _vitalHistoryState.selectedIdx = -1;
+  renderVitalSignsHistoryModalContent();
+}
+
+function selectVitalHistoryPoint(idx){
+  if(!_vitalHistoryState) return;
+  _vitalHistoryState.selectedIdx = idx;
+  _vitalHistoryState.focusEvoId = '';
+  renderVitalSignsHistoryModalContent();
+}
+
+function renderVitalSignsHistoryModalContent(){
+  var bodyEl = document.getElementById('vitalHistoryModalBody');
+  if(!bodyEl || !_vitalHistoryState) return;
+  var st = _vitalHistoryState;
+  var allPoints = getPatientVitalHistory(st.patientRef);
+  var points = filterVitalHistoryByRange(allPoints, st.range);
+
+  if(st.focusEvoId && points.length > 0){
+    var fi = points.findIndex(function(pt){ return pt.id === st.focusEvoId; });
+    if(fi >= 0) st.selectedIdx = fi;
+    st.focusEvoId = '';
+  }
+  if(st.selectedIdx < 0 || st.selectedIdx >= points.length){
+    st.selectedIdx = points.length - 1;
+  }
+
+  var p = st.patientObj;
+  var headHtml = '<div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">' +
+    (p ? '<div style="width:44px;height:44px;border-radius:13px;overflow:hidden;flex-shrink:0;">' + renderPatientAvatar(p) + '</div>' : '') +
+    '<div style="min-width:0;flex:1;">' +
+      '<h2 style="margin:0 0 2px;font-size:17.5px;">&#128200; Histórico de Sinais Vitais</h2>' +
+      '<div style="font-size:12px;color:var(--ink-soft);"><strong>' + escapeHtml(st.patientName) + '</strong> · ' +
+        allPoints.length + (allPoints.length === 1 ? ' registro' : ' registros') + ' com sinais vitais' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+
+  var footerHtml = '<div class="btn-row" style="margin-top:12px;">' +
+    (p ? '<button type="button" class="btn primary small" style="flex:1;" onclick="openNewEvolution(\'' + escapeHtml(p.id) + '\')">+ Nova Evolução</button>' : '') +
+    (st.returnToEvolutions && p ? '<button type="button" class="btn ghost small" onclick="openPatientEvolutions(\'' + escapeHtml(p.id) + '\')">← Evoluções</button>' : '') +
+    '<button type="button" class="btn ghost small" onclick="closeModal()">Fechar</button>' +
+  '</div>';
+
+  if(allPoints.length === 0){
+    bodyEl.innerHTML = headHtml +
+      '<div class="empty" style="padding:28px 14px;">' +
+        '<div class="icon">&#128200;</div>' +
+        '<h3>Nenhum sinal vital registrado ainda</h3>' +
+        '<p style="font-size:12px;color:var(--ink-soft);margin-top:6px;">Ao lançar evoluções com Pressão Arterial (PA), Frequência Cardíaca (FC) ou SpO₂, a curva temporal aparecerá automaticamente aqui.</p>' +
+      '</div>' +
+      footerHtml;
+    return;
+  }
+
+  var paList = points.filter(function(x){ return x.pa !== null; });
+  var fcList = points.filter(function(x){ return x.fc !== null; });
+  var spList = points.filter(function(x){ return x.spo2 !== null; });
+
+  var lastPa = paList.length ? paList[paList.length - 1].pa.label : '—';
+  var avgPa = paList.length
+    ? ('Méd: ' + Math.round(paList.reduce(function(s, x){ return s + x.pa.sys; }, 0) / paList.length) + '/' + Math.round(paList.reduce(function(s, x){ return s + x.pa.dia; }, 0) / paList.length))
+    : 'Sem dados';
+
+  var lastFc = fcList.length ? (fcList[fcList.length - 1].fc + ' bpm') : '—';
+  var rangeFc = fcList.length
+    ? ('Min ' + Math.min.apply(null, fcList.map(function(x){ return x.fc; })) + ' · Máx ' + Math.max.apply(null, fcList.map(function(x){ return x.fc; })))
+    : 'Sem dados';
+
+  var lastSp = spList.length ? (spList[spList.length - 1].spo2 + '%') : '—';
+  var rangeSp = spList.length
+    ? ('Min ' + Math.min.apply(null, spList.map(function(x){ return x.spo2; })) + '% · Máx ' + Math.max.apply(null, spList.map(function(x){ return x.spo2; })) + '%')
+    : 'Sem dados';
+
+  var kpiHtml = '<div class="vitals-kpi-grid">' +
+    '<div class="vitals-kpi-card pa"><div class="vitals-kpi-lbl">PA (mmHg)</div><div class="vitals-kpi-val">' + escapeHtml(lastPa) + '</div><div class="vitals-kpi-sub">' + escapeHtml(avgPa) + '</div></div>' +
+    '<div class="vitals-kpi-card fc"><div class="vitals-kpi-lbl">FC (bpm)</div><div class="vitals-kpi-val">' + escapeHtml(lastFc) + '</div><div class="vitals-kpi-sub">' + escapeHtml(rangeFc) + '</div></div>' +
+    '<div class="vitals-kpi-card spo2"><div class="vitals-kpi-lbl">SpO₂ (%)</div><div class="vitals-kpi-val">' + escapeHtml(lastSp) + '</div><div class="vitals-kpi-sub">' + escapeHtml(rangeSp) + '</div></div>' +
+  '</div>';
+
+  var rangeOpts = [
+    { k: 'all', lbl: 'Tudo' },
+    { k: 'last10', lbl: 'Últimas 10' },
+    { k: '30d', lbl: '30 dias' },
+    { k: '90d', lbl: '90 dias' }
+  ];
+  var controlsHtml = '<div class="vitals-controls-row">' +
+    '<div class="vitals-range-group">' +
+      rangeOpts.map(function(r){
+        return '<button type="button" class="vitals-range-btn' + (st.range === r.k ? ' active' : '') + '" onclick="setVitalHistoryRange(\'' + r.k + '\')">' + r.lbl + '</button>';
+      }).join('') +
+    '</div>' +
+    '<span style="font-size:10.5px;color:var(--ink-soft);">Toque no gráfico para inspecionar</span>' +
+  '</div>';
+
+  var legendHtml = '<div class="vitals-legend-row">' +
+    '<button type="button" class="vitals-legend-pill pa' + (st.showPa ? '' : ' inactive') + '" onclick="toggleVitalSeries(\'pa\')" title="Exibir ou ocultar Pressão Arterial"><span>●—○</span> PA (mmHg)</button>' +
+    '<button type="button" class="vitals-legend-pill fc' + (st.showFc ? '' : ' inactive') + '" onclick="toggleVitalSeries(\'fc\')" title="Exibir ou ocultar Frequência Cardíaca"><span>◆</span> FC (bpm)</button>' +
+    '<button type="button" class="vitals-legend-pill spo2' + (st.showSpo2 ? '' : ' inactive') + '" onclick="toggleVitalSeries(\'spo2\')" title="Exibir ou ocultar Saturação SpO₂"><span>▲</span> SpO₂ (%)</button>' +
+  '</div>';
+
+  var curPt = points[st.selectedIdx] || points[points.length - 1];
+  var inspectorHtml = '<div class="vitals-inspector">' +
+    '<div><strong>&#128197; ' + formatDateBR(curPt.data) + (curPt.hora ? ' às ' + escapeHtml(curPt.hora) : '') + '</strong></div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;font-family:\'IBM Plex Mono\',monospace;font-weight:700;">' +
+      '<span style="color:#991b1b;">PA: ' + (curPt.pa ? curPt.pa.label : '—') + '</span>' +
+      '<span style="color:#92400e;">FC: ' + (curPt.fc !== null ? curPt.fc + ' bpm' : '—') + '</span>' +
+      '<span style="color:#1d4ed8;">SpO₂: ' + (curPt.spo2 !== null ? curPt.spo2 + '%' : '—') + '</span>' +
+    '</div>' +
+  '</div>';
+
+  var chartHtml = '<div class="vitals-chart-box"><div class="vitals-chart-scroll">' +
+    buildVitalSignsChartSvg(points, {
+      showPa: st.showPa,
+      showFc: st.showFc,
+      showSpo2: st.showSpo2,
+      selectedIdx: st.selectedIdx
+    }) +
+  '</div></div>';
+
+  var rowsHtml = points.slice().reverse().map(function(pt, revIdx){
+    var origIdx = points.length - 1 - revIdx;
+    var prevPt = origIdx > 0 ? points[origIdx - 1] : null;
+    var paDelta = (pt.pa && prevPt && prevPt.pa)
+      ? (pt.pa.sys > prevPt.pa.sys ? ' ↑' : (pt.pa.sys < prevPt.pa.sys ? ' ↓' : ''))
+      : '';
+    var fcDelta = (pt.fc !== null && prevPt && prevPt.fc !== null)
+      ? (pt.fc > prevPt.fc ? ' ↑' : (pt.fc < prevPt.fc ? ' ↓' : ''))
+      : '';
+    var spDelta = (pt.spo2 !== null && prevPt && prevPt.spo2 !== null)
+      ? (pt.spo2 > prevPt.spo2 ? ' ↑' : (pt.spo2 < prevPt.spo2 ? ' ↓' : ''))
+      : '';
+    var isSel = origIdx === st.selectedIdx;
+    return '<div class="vitals-table-row' + (isSel ? ' active' : '') + '" onclick="selectVitalHistoryPoint(' + origIdx + ')">' +
+      '<div>' + formatDateBR(pt.data) + (pt.hora ? ' <span style="font-size:10px;color:var(--ink-soft);">' + escapeHtml(String(pt.hora).slice(0, 5)) + '</span>' : '') + '</div>' +
+      '<div style="font-family:\'IBM Plex Mono\',monospace;color:#991b1b;">' + (pt.pa ? escapeHtml(pt.pa.label + paDelta) : '—') + '</div>' +
+      '<div style="font-family:\'IBM Plex Mono\',monospace;color:#92400e;">' + (pt.fc !== null ? escapeHtml(pt.fc + fcDelta) : '—') + '</div>' +
+      '<div style="font-family:\'IBM Plex Mono\',monospace;color:#1d4ed8;">' + (pt.spo2 !== null ? escapeHtml(pt.spo2 + '%' + spDelta) : '—') + '</div>' +
+    '</div>';
+  }).join('');
+
+  var tableHtml = '<div class="vitals-table-list">' +
+    '<div class="vitals-table-row vitals-table-head"><div>Data</div><div>PA (mmHg)</div><div>FC</div><div>SpO₂</div></div>' +
+    rowsHtml +
+  '</div>';
+
+  bodyEl.innerHTML = headHtml + kpiHtml + controlsHtml + legendHtml + inspectorHtml + chartHtml + tableHtml + footerHtml;
+}
+
 function openPatientEvolutions(patientId){
   var p = patients.find(function(x){ return x.id === patientId; });
   if(!p) return;
@@ -7018,6 +7783,7 @@ function openPatientEvolutions(patientId){
                     (ev.pa ? '<span class="badge-vital pa">PA: '+escapeHtml(ev.pa)+'</span>' : '') +
                     (ev.fc ? '<span class="badge-vital fc">FC: '+escapeHtml(ev.fc)+'</span>' : '') +
                     (ev.spo2 ? '<span class="badge-vital spo2" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:2px 6px;border-radius:4px;font-weight:700;font-size:11px;">SPO2: '+escapeHtml(ev.spo2)+(String(ev.spo2).indexOf('%')>-1?'':'%')+'</span>' : '') +
+                    '<button type="button" class="btn-vital-chart" onclick="openVitalSignsHistoryModal(\''+patientId+'\', \''+ev.id+'\', true)" title="Ver gráfico do histórico de sinais vitais">&#128200; Histórico</button>' +
                   '</div>' +
                   '<button type="button" class="btn ghost small" style="width:auto;padding:2px 8px;font-size:11px;" onclick="openEditEvolution(\''+ev.id+'\')">✏️ Editar</button>' +
                 '</div>' +
@@ -10094,9 +10860,10 @@ function renderWorkCalendar(){
     }
   });
 
-  var dows = ['D','S','T','Q','Q','S','S'];
+  var weekStart = getCalendarWeekStart();
+  var dows = getOrderedWeekdays(weekStart, 'narrow');
   var html = dows.map(function(d){ return '<div style="font-weight:700;color:var(--ink-soft);padding:4px 0;">'+d+'</div>'; }).join('');
-  var firstDow = new Date(y, m, 1).getDay();
+  var firstDow = getMonthLeadingBlanks(y, m, weekStart);
   var daysInMonth = new Date(y, m+1, 0).getDate();
   var today = new Date();
 
@@ -10739,6 +11506,7 @@ function getPatientFullAddress(p){
    INTEGRAÇÃO DIRETA GOOGLE AGENDA: API v3 (OAuth 2.0 / 1-Clique)
    NÃO exige compartilhar agenda com ninguém nem permissão de terceiros.
    ============================================================ */
+var _googleAccessToken = null;
 var GCAL_TOKEN_STORAGE_KEY = 'ff_google_cal_oauth_token';
 var GCAL_TOKEN_EXP_KEY = 'ff_google_cal_oauth_exp';
 
@@ -11070,6 +11838,10 @@ function openCalendarSettingsModal(isFirstTime){
       '<label>Seu E-mail do Google (Gmail)</label>' +
       '<input id="modalCalendarIdInput" type="email" placeholder="Ex: seuemail@gmail.com" value="' + escapeHtml(calId) + '" autocomplete="email">' +
 
+      '<div class="form-section-title" style="margin-top:16px;">🗓️ Formato do Calendário</div>' +
+      '<label>Primeiro dia da semana</label>' +
+      '<select id="modalCalWeekStartSelect">' + buildWeekStartSelectOptions(getCalendarWeekStart()) + '</select>' +
+
       '<div class="form-section-title" style="margin-top:16px;">🚗 Parâmetros de Rota e Combustível</div>' +
       '<label>Seu Endereço Base (Casa / Consultório)</label>' +
       '<input id="modalHomeAddressInput" type="text" value="' + escapeHtml(homeAddr) + '" placeholder="Ex: Av. Paulista, 1000 - Bela Vista, São Paulo - SP">' +
@@ -11188,6 +11960,8 @@ function saveCalendarSettings(){
   var kmlVal = (kmlInp && parseFloat(kmlInp.value) > 0) ? parseFloat(kmlInp.value) : DEFAULT_CAR_KM_PER_LITER;
   var gasInp = document.getElementById('modalGasPriceInput');
   var gasVal = (gasInp && parseFloat(gasInp.value) > 0) ? parseFloat(gasInp.value) : DEFAULT_GAS_PRICE;
+  var weekStartInp = document.getElementById('modalCalWeekStartSelect');
+  var weekStartVal = weekStartInp ? normalizeWeekStartDay(weekStartInp.value) : getCalendarWeekStart();
 
   try{
     if(calId) localStorage.setItem('ff_calendar_id', calId);
@@ -11195,12 +11969,14 @@ function saveCalendarSettings(){
     localStorage.setItem('ff_home_address', homeAddr);
     localStorage.setItem('ff_car_kml', String(kmlVal));
     localStorage.setItem('ff_gas_price', String(gasVal));
+    localStorage.setItem(CAL_WEEK_START_KEY, String(weekStartVal));
   }catch(e){}
   if(config){
     config.calendarId = calId;
     config.homeAddress = homeAddr;
     config.carKmPerLiter = kmlVal;
     config.gasPrice = gasVal;
+    config.calWeekStart = weekStartVal;
     try{ localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); }catch(e){}
   }
   var setupCalInp = document.getElementById('calendarIdInput');
@@ -11851,41 +12627,357 @@ function populateAgendaFilters(){
   sel.value = cur;
 }
 
-function shiftAgendaMonth(delta){
-  agendaMonth = new Date(agendaMonth.getFullYear(), agendaMonth.getMonth() + delta, 1);
-  agendaSelectedDay = null;
-  renderAgendaTab();
+function normalizeWeekStartDay(val){
+  var n = parseInt(val, 10);
+  return (!isNaN(n) && n >= 0 && n <= 6) ? n : 1;
 }
 
-function selectAgendaDay(dayIso){
-  if(agendaSelectedDay === dayIso){
-    agendaSelectedDay = null;
+function getCalendarWeekStart(){
+  try{
+    var raw = localStorage.getItem(CAL_WEEK_START_KEY);
+    if(raw !== null && raw !== '') return normalizeWeekStartDay(raw);
+  }catch(e){}
+  if(config && typeof config.calWeekStart !== 'undefined' && config.calWeekStart !== null && config.calWeekStart !== ''){
+    return normalizeWeekStartDay(config.calWeekStart);
+  }
+  return 1; // Padrão: Segunda-feira -> Domingo
+}
+
+function setCalendarWeekStart(dow){
+  var clean = normalizeWeekStartDay(dow);
+  try{ localStorage.setItem(CAL_WEEK_START_KEY, String(clean)); }catch(e){}
+  if(config){
+    config.calWeekStart = clean;
+    try{ localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); }catch(e){}
+  }
+  if(typeof renderAgendaTab === 'function') renderAgendaTab();
+  if(typeof renderWorkCalendar === 'function' && document.getElementById('calGrid')) renderWorkCalendar();
+  return clean;
+}
+
+function getOrderedWeekdays(weekStart, format){
+  var start = normalizeWeekStartDay(weekStart);
+  var lists = {
+    narrow: ['D','S','T','Q','Q','S','S'],
+    short:  ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'],
+    upper:  ['DOM','SEG','TER','QUA','QUI','SEX','SÁB'],
+    full:   ['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado']
+  };
+  var src = lists[format] || lists.short;
+  var out = [];
+  for(var i = 0; i < 7; i++) out.push(src[(start + i) % 7]);
+  return out;
+}
+
+function getMonthLeadingBlanks(year, month, weekStart){
+  var start = normalizeWeekStartDay(weekStart);
+  return (new Date(year, month, 1).getDay() - start + 7) % 7;
+}
+
+function getCalendarWeekRange(anchorIso, weekStart){
+  var start = normalizeWeekStartDay(weekStart);
+  var d = anchorIso ? new Date(anchorIso + 'T12:00:00') : new Date();
+  if(isNaN(d.getTime())) d = new Date();
+  d.setHours(12, 0, 0, 0);
+  var diff = (d.getDay() - start + 7) % 7;
+  var startDate = new Date(d.getFullYear(), d.getMonth(), d.getDate() - diff, 12, 0, 0);
+  var dowShort = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+  var dowUpper = ['DOM','SEG','TER','QUA','QUI','SEX','SÁB'];
+  var days = [];
+  for(var i = 0; i < 7; i++){
+    var cur = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + i, 12, 0, 0);
+    days.push({
+      iso: isoDate(cur),
+      date: cur,
+      dayNum: cur.getDate(),
+      month: cur.getMonth(),
+      year: cur.getFullYear(),
+      dow: cur.getDay(),
+      dowShort: dowShort[cur.getDay()],
+      dowUpper: dowUpper[cur.getDay()]
+    });
+  }
+  return {
+    startIso: days[0].iso,
+    endIso: days[6].iso,
+    days: days
+  };
+}
+
+function getWeekStartRangeShortLabel(weekStart){
+  var start = normalizeWeekStartDay(weekStart);
+  var shortNames = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+  return shortNames[start] + '→' + shortNames[(start + 6) % 7];
+}
+
+function buildWeekStartSelectOptions(currentStart){
+  var cur = normalizeWeekStartDay(currentStart);
+  var fullNames = ['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
+  var order = [1, 0, 2, 3, 4, 5, 6];
+  return order.map(function(d){
+    var end = (d + 6) % 7;
+    var suffix = d === 1 ? ' (Padrão)' : '';
+    return '<option value="' + d + '"' + (cur === d ? ' selected' : '') + '>' +
+      fullNames[d] + ' a ' + fullNames[end] + suffix +
+    '</option>';
+  }).join('');
+}
+
+function openWeekStartSettingsModal(){
+  var cur = getCalendarWeekStart();
+  var isMon = (cur === 1);
+  var isSun = (cur === 0);
+  var isCustom = !isMon && !isSun;
+  var previewSeq = getOrderedWeekdays(cur, 'short').join(' · ');
+  var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
+    '<div class="modal">' +
+      '<div class="grabber"></div>' +
+      '<h2>⚙️ Formato do Calendário</h2>' +
+      '<p style="font-size:12.5px;color:var(--ink-soft);margin-bottom:14px;line-height:1.45;">' +
+        'Escolha em qual dia a semana começa nos calendários do app (Mês, Semana, Dia e Relatórios).' +
+      '</p>' +
+      '<div class="week-start-opt' + (isMon ? ' active' : '') + '" id="wsOptMon" onclick="selectWeekStartPreset(1)">' +
+        '<div>' +
+          '<div class="week-start-opt-title">Segunda a Domingo <span style="font-size:10.5px;font-weight:700;color:var(--primary);">(Padrão)</span></div>' +
+          '<div class="week-start-opt-sub">Seg · Ter · Qua · Qui · Sex · Sáb · Dom</div>' +
+        '</div>' +
+        '<span style="font-size:16px;">' + (isMon ? '●' : '○') + '</span>' +
+      '</div>' +
+      '<div class="week-start-opt' + (isSun ? ' active' : '') + '" id="wsOptSun" onclick="selectWeekStartPreset(0)">' +
+        '<div>' +
+          '<div class="week-start-opt-title">Domingo a Sábado</div>' +
+          '<div class="week-start-opt-sub">Dom · Seg · Ter · Qua · Qui · Sex · Sáb</div>' +
+        '</div>' +
+        '<span style="font-size:16px;">' + (isSun ? '●' : '○') + '</span>' +
+      '</div>' +
+      '<div class="week-start-opt' + (isCustom ? ' active' : '') + '" id="wsOptCustom" style="flex-direction:column;align-items:stretch;cursor:default;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+          '<div class="week-start-opt-title">Outro dia personalizado</div>' +
+          '<span id="wsCustomBullet" style="font-size:16px;">' + (isCustom ? '●' : '○') + '</span>' +
+        '</div>' +
+        '<select id="wsCustomSelect" onchange="previewCustomWeekStart(this.value)" style="margin-top:8px;">' +
+          buildWeekStartSelectOptions(cur) +
+        '</select>' +
+        '<div id="wsPreviewSeq" class="week-start-opt-sub" style="margin-top:6px;">Ordem: ' + escapeHtml(previewSeq) + '</div>' +
+      '</div>' +
+      '<input type="hidden" id="wsSelectedVal" value="' + cur + '">' +
+      '<div class="btn-row" style="margin-top:14px;">' +
+        '<button type="button" class="btn ghost" onclick="closeModal()">Cancelar</button>' +
+        '<button type="button" class="btn primary" style="flex:1;" onclick="applyWeekStartSettingsModal()">Salvar Formato</button>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+  openModal(html);
+}
+
+function selectWeekStartPreset(dow){
+  var val = normalizeWeekStartDay(dow);
+  var hid = document.getElementById('wsSelectedVal');
+  if(hid) hid.value = String(val);
+  var sel = document.getElementById('wsCustomSelect');
+  if(sel) sel.value = String(val);
+  updateWeekStartModalUI(val);
+}
+
+function previewCustomWeekStart(dow){
+  var val = normalizeWeekStartDay(dow);
+  var hid = document.getElementById('wsSelectedVal');
+  if(hid) hid.value = String(val);
+  updateWeekStartModalUI(val);
+}
+
+function updateWeekStartModalUI(val){
+  var mon = document.getElementById('wsOptMon');
+  var sun = document.getElementById('wsOptSun');
+  var cus = document.getElementById('wsOptCustom');
+  var cusBul = document.getElementById('wsCustomBullet');
+  var prev = document.getElementById('wsPreviewSeq');
+  var isMon = (val === 1);
+  var isSun = (val === 0);
+  var isCustom = !isMon && !isSun;
+  if(mon){
+    mon.classList.toggle('active', isMon);
+    var sp1 = mon.querySelector('span:last-child');
+    if(sp1) sp1.textContent = isMon ? '●' : '○';
+  }
+  if(sun){
+    sun.classList.toggle('active', isSun);
+    var sp2 = sun.querySelector('span:last-child');
+    if(sp2) sp2.textContent = isSun ? '●' : '○';
+  }
+  if(cus) cus.classList.toggle('active', isCustom);
+  if(cusBul) cusBul.textContent = isCustom ? '●' : '○';
+  if(prev) prev.textContent = 'Ordem: ' + getOrderedWeekdays(val, 'short').join(' · ');
+}
+
+function applyWeekStartSettingsModal(){
+  var hid = document.getElementById('wsSelectedVal');
+  var val = normalizeWeekStartDay(hid ? hid.value : 1);
+  setCalendarWeekStart(val);
+  closeModal();
+  var fullNames = ['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
+  if(typeof showToast === 'function'){
+    showToast('Calendário atualizado: semana começa em ' + fullNames[val] + '.', 'ok');
+  }
+}
+
+function formatAgendaPeriodLabel(viewMode, anchorIso, monthDate, weekStart){
+  var mesesLong = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  var mesesCurto = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  var diasCurto = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+  var nowYear = new Date().getFullYear();
+
+  if(viewMode === 'week'){
+    var wk = getCalendarWeekRange(anchorIso, weekStart);
+    var s = wk.days[0], e = wk.days[6];
+    if(s.year === e.year && s.month === e.month){
+      return s.dayNum + ' a ' + e.dayNum + ' de ' + mesesLong[s.month] + (s.year !== nowYear ? ' de ' + s.year : '');
+    }
+    if(s.year === e.year){
+      return s.dayNum + ' de ' + mesesCurto[s.month] + ' a ' + e.dayNum + ' de ' + mesesCurto[e.month] + (s.year !== nowYear ? ' de ' + s.year : '');
+    }
+    return s.dayNum + ' de ' + mesesCurto[s.month] + ' de ' + s.year + ' a ' + e.dayNum + ' de ' + mesesCurto[e.month] + ' de ' + e.year;
+  }
+  if(viewMode === 'day'){
+    var d = new Date((anchorIso || isoDate(new Date())) + 'T12:00:00');
+    if(isNaN(d.getTime())) d = new Date();
+    return diasCurto[d.getDay()] + ', ' + d.getDate() + ' de ' + mesesLong[d.getMonth()] + (d.getFullYear() !== nowYear ? ' de ' + d.getFullYear() : '');
+  }
+  return monthLabelCap(monthDate || agendaMonth);
+}
+
+function getAgendaViewMode(){
+  return (agendaViewMode === 'week' || agendaViewMode === 'day') ? agendaViewMode : 'month';
+}
+
+function setAgendaViewMode(mode){
+  var nextMode = (mode === 'week' || mode === 'day') ? mode : 'month';
+  var now = new Date();
+  var todayIso = isoDate(now);
+
+  if(agendaSelectedDay){
+    agendaAnchorDate = agendaSelectedDay;
+  } else if(!agendaAnchorDate){
+    agendaAnchorDate = todayIso;
+  }
+
+  if(nextMode !== 'month' && agendaViewMode === 'month' && !agendaSelectedDay){
+    var ymActive = agendaMonth.getFullYear() + '-' + pad(agendaMonth.getMonth() + 1);
+    if(todayIso.indexOf(ymActive) === 0){
+      agendaAnchorDate = todayIso;
+    } else if(agendaAnchorDate.indexOf(ymActive) !== 0){
+      agendaAnchorDate = ymActive + '-01';
+    }
+  }
+
+  agendaViewMode = nextMode;
+  try{ localStorage.setItem(AGENDA_VIEW_MODE_KEY, agendaViewMode); }catch(e){}
+
+  var ancD = new Date(agendaAnchorDate + 'T12:00:00');
+  if(!isNaN(ancD.getTime())){
+    agendaMonth = new Date(ancD.getFullYear(), ancD.getMonth(), 1);
+  }
+
+  if(agendaViewMode === 'day'){
+    agendaSelectedDay = agendaAnchorDate;
   } else {
-    agendaSelectedDay = dayIso;
+    agendaSelectedDay = null;
   }
   renderAgendaTab();
 }
 
+function shiftAgendaMonth(delta){
+  var mode = getAgendaViewMode();
+  var now = new Date();
+  var todayIso = isoDate(now);
+  if(mode === 'week'){
+    var dW = new Date((agendaAnchorDate || todayIso) + 'T12:00:00');
+    if(isNaN(dW.getTime())) dW = new Date();
+    dW.setDate(dW.getDate() + (delta * 7));
+    agendaAnchorDate = isoDate(dW);
+    agendaMonth = new Date(dW.getFullYear(), dW.getMonth(), 1);
+    agendaSelectedDay = null;
+  } else if(mode === 'day'){
+    var dD = new Date((agendaAnchorDate || todayIso) + 'T12:00:00');
+    if(isNaN(dD.getTime())) dD = new Date();
+    dD.setDate(dD.getDate() + delta);
+    agendaAnchorDate = isoDate(dD);
+    agendaMonth = new Date(dD.getFullYear(), dD.getMonth(), 1);
+    agendaSelectedDay = agendaAnchorDate;
+  } else {
+    agendaMonth = new Date(agendaMonth.getFullYear(), agendaMonth.getMonth() + delta, 1);
+    if(agendaMonth.getFullYear() === now.getFullYear() && agendaMonth.getMonth() === now.getMonth()){
+      agendaAnchorDate = todayIso;
+    } else {
+      agendaAnchorDate = agendaMonth.getFullYear() + '-' + pad(agendaMonth.getMonth() + 1) + '-01';
+    }
+    agendaSelectedDay = null;
+  }
+  renderAgendaTab();
+}
+
+function selectAgendaDay(dayIso){
+  var mode = getAgendaViewMode();
+  if(mode === 'day'){
+    agendaAnchorDate = dayIso;
+    agendaSelectedDay = dayIso;
+    var dSel = new Date(dayIso + 'T12:00:00');
+    if(!isNaN(dSel.getTime())) agendaMonth = new Date(dSel.getFullYear(), dSel.getMonth(), 1);
+    renderAgendaTab();
+    return;
+  }
+  if(agendaSelectedDay === dayIso){
+    agendaSelectedDay = null;
+  } else {
+    agendaSelectedDay = dayIso;
+    agendaAnchorDate = dayIso;
+  }
+  renderAgendaTab();
+}
+
+function focusAgendaDayFromCalendar(dayIso){
+  agendaSelectedDay = dayIso;
+  agendaAnchorDate = dayIso;
+  renderAgendaTab();
+  var headerEl = document.getElementById('agendaDayHeader');
+  if(headerEl && typeof headerEl.scrollIntoView === 'function'){
+    try{ headerEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }catch(e){}
+  }
+}
+
 function clearAgendaDayFilter(){
+  if(getAgendaViewMode() === 'day'){
+    setAgendaViewMode('month');
+    return;
+  }
   agendaSelectedDay = null;
   renderAgendaTab();
 }
 
 function toggleAgendaMonthOrDayScope(){
-  if(agendaSelectedDay){
+  var mode = getAgendaViewMode();
+  if(mode === 'day'){
+    setAgendaViewMode('month');
+  } else if(agendaSelectedDay){
     agendaSelectedDay = null;
+    renderAgendaTab();
   } else {
     var now = new Date();
-    agendaSelectedDay = isoDate(now);
+    agendaAnchorDate = isoDate(now);
     agendaMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    agendaViewMode = 'day';
+    try{ localStorage.setItem(AGENDA_VIEW_MODE_KEY, 'day'); }catch(e){}
+    agendaSelectedDay = agendaAnchorDate;
+    renderAgendaTab();
   }
-  renderAgendaTab();
 }
 
 function resetAgendaToToday(){
   var now = new Date();
+  var todayIso = isoDate(now);
   agendaMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  agendaSelectedDay = isoDate(now);
+  agendaAnchorDate = todayIso;
+  agendaSelectedDay = (getAgendaViewMode() === 'day') ? todayIso : null;
   renderAgendaTab();
 }
 
@@ -12408,12 +13500,34 @@ function renderAgendaTab(){
   populateAgendaFilters();
   renderAgendaBirthdayNotification();
 
+  var viewMode = getAgendaViewMode();
+  var weekStart = getCalendarWeekStart();
+  if(!agendaAnchorDate) agendaAnchorDate = isoDate(new Date());
+  if(viewMode === 'day') agendaSelectedDay = agendaAnchorDate;
+
+  // Atualiza pílulas Mês / Semana / Dia
+  var btnMonth = document.getElementById('agendaViewBtnMonth');
+  var btnWeek = document.getElementById('agendaViewBtnWeek');
+  var btnDay = document.getElementById('agendaViewBtnDay');
+  if(btnMonth){ btnMonth.classList.toggle('active', viewMode === 'month'); btnMonth.setAttribute('aria-selected', viewMode === 'month' ? 'true' : 'false'); }
+  if(btnWeek){ btnWeek.classList.toggle('active', viewMode === 'week'); btnWeek.setAttribute('aria-selected', viewMode === 'week' ? 'true' : 'false'); }
+  if(btnDay){ btnDay.classList.toggle('active', viewMode === 'day'); btnDay.setAttribute('aria-selected', viewMode === 'day' ? 'true' : 'false'); }
+
+  var wsBtn = document.getElementById('agendaWeekStartBtn');
+  if(wsBtn){
+    wsBtn.textContent = '⚙ ' + getWeekStartRangeShortLabel(weekStart);
+  }
+
   var scopeBtn = document.getElementById('agendaToggleScopeBtn');
   if(scopeBtn){
-    if(agendaSelectedDay){
+    if(viewMode === 'day'){
       scopeBtn.innerHTML = '📅 Ver mês inteiro';
       scopeBtn.className = 'btn small ghost';
-      scopeBtn.title = 'Mostrar todos os agendamentos do mês';
+      scopeBtn.title = 'Voltar para visualização do mês inteiro';
+    } else if(agendaSelectedDay){
+      scopeBtn.innerHTML = viewMode === 'week' ? '📅 Ver semana inteira' : '📅 Ver mês inteiro';
+      scopeBtn.className = 'btn small ghost';
+      scopeBtn.title = viewMode === 'week' ? 'Mostrar todos os agendamentos da semana' : 'Mostrar todos os agendamentos do mês';
     } else {
       scopeBtn.innerHTML = '📅 Ver apenas hoje';
       scopeBtn.className = 'btn small primary';
@@ -12424,9 +13538,13 @@ function renderAgendaTab(){
   var y = agendaMonth.getFullYear();
   var m = agendaMonth.getMonth();
   var ymPrefix = y + '-' + pad(m + 1);
+  var weekRange = getCalendarWeekRange(agendaAnchorDate, weekStart);
+  var periodLabel = formatAgendaPeriodLabel(viewMode, agendaAnchorDate, agendaMonth, weekStart);
 
   var lbl = document.getElementById('agendaMonthLabel');
-  if(lbl) lbl.textContent = monthLabelCap(agendaMonth);
+  if(lbl) lbl.textContent = periodLabel;
+  var calPeriodLbl = document.getElementById('agendaCalPeriodTitle');
+  if(calPeriodLbl) calPeriodLbl.textContent = periodLabel;
 
   var filterPid = document.getElementById('agendaFilterPatient') ? document.getElementById('agendaFilterPatient').value : '';
   var filterStatus = document.getElementById('agendaFilterStatus') ? document.getElementById('agendaFilterStatus').value : '';
@@ -12447,17 +13565,31 @@ function renderAgendaTab(){
   });
 
   var allAgendaItems = getEffectiveAgendaSchedules();
-  var monthSchedules = allAgendaItems.filter(function(sc){
-    if(!sc.data || sc.data.indexOf(ymPrefix) !== 0) return false;
+  var patientFilteredItems = allAgendaItems.filter(function(sc){
+    if(!sc || !sc.data) return false;
     if(filterPid && sc.pacienteId !== filterPid) return false;
     return true;
   });
 
-  var totalCount = monthSchedules.filter(function(s){ return s.status !== 'Cancelado' && s.pacienteId !== '__BLOQUEIO__' && s.status !== 'Ausência'; }).length;
-  var pendingCount = monthSchedules.filter(function(s){ return (!s.status || s.status === 'Agendado') && s.pacienteId !== '__BLOQUEIO__'; }).length;
-  var doneCount = monthSchedules.filter(function(s){ return s.status === 'Realizado'; }).length;
+  var periodSchedules = patientFilteredItems.filter(function(sc){
+    if(viewMode === 'week'){
+      return sc.data >= weekRange.startIso && sc.data <= weekRange.endIso;
+    }
+    if(viewMode === 'day'){
+      return sc.data === agendaAnchorDate;
+    }
+    return sc.data.indexOf(ymPrefix) === 0;
+  });
+
+  var weekStripSchedules = (viewMode === 'day')
+    ? patientFilteredItems.filter(function(sc){ return sc.data >= weekRange.startIso && sc.data <= weekRange.endIso; })
+    : periodSchedules;
+
+  var totalCount = periodSchedules.filter(function(s){ return s.status !== 'Cancelado' && s.pacienteId !== '__BLOQUEIO__' && s.status !== 'Ausência'; }).length;
+  var pendingCount = periodSchedules.filter(function(s){ return (!s.status || s.status === 'Agendado') && s.pacienteId !== '__BLOQUEIO__'; }).length;
+  var doneCount = periodSchedules.filter(function(s){ return s.status === 'Realizado'; }).length;
   var vacationDaysSet = {};
-  monthSchedules.forEach(function(s){
+  periodSchedules.forEach(function(s){
     if(s.status === 'Cancelado') return;
     if(s.pacienteId === '__BLOQUEIO__' || s.status === 'Ausência' || s.status === 'Férias' || s.tipo === 'Bloqueio'){
       vacationDaysSet[s.data] = true;
@@ -12466,17 +13598,33 @@ function renderAgendaTab(){
   var vacationCount = Object.keys(vacationDaysSet).length;
 
   var elTot = document.getElementById('agendaKpiTotal');
+  var elTotLbl = document.getElementById('agendaKpiTotalLabel');
   var elPen = document.getElementById('agendaKpiPending');
   var elDone = document.getElementById('agendaKpiDone');
   var elVac = document.getElementById('agendaKpiVacation');
   if(elTot) elTot.textContent = totalCount;
+  if(elTotLbl) elTotLbl.textContent = viewMode === 'week' ? 'Total Semana' : (viewMode === 'day' ? 'Total Dia' : 'Total Mês');
   if(elPen) elPen.textContent = pendingCount;
   if(elDone) elDone.textContent = doneCount;
   if(elVac) elVac.textContent = vacationCount;
 
-  renderAgendaCalendar(y, m, monthSchedules);
+  var summaryEl = document.getElementById('agendaCalSummary');
+  if(summaryEl){
+    var periodUnit = viewMode === 'week' ? 'na semana' : (viewMode === 'day' ? 'no dia' : 'no mês');
+    var atendWord = totalCount === 1 ? 'atendimento' : 'atendimentos';
+    var feitoWord = doneCount === 1 ? 'feito' : 'feitos';
+    summaryEl.textContent = totalCount + ' ' + atendWord + ' ' + periodUnit + ' · ' + doneCount + ' ' + feitoWord;
+  }
 
-  var listSchedules = monthSchedules.filter(function(sc){
+  if(viewMode === 'week'){
+    renderAgendaWeekCalendar(weekRange, periodSchedules);
+  } else if(viewMode === 'day'){
+    renderAgendaDayStrip(weekRange, weekStripSchedules);
+  } else {
+    renderAgendaCalendar(y, m, periodSchedules);
+  }
+
+  var listSchedules = periodSchedules.filter(function(sc){
     if(filterStatus){
       if(filterStatus === 'Ausência'){
         var isAbs = sc.status === 'Ausência' || sc.pacienteId === '__BLOQUEIO__' || sc.status === 'Férias' || sc.tipo === 'Bloqueio';
@@ -12525,17 +13673,23 @@ function renderAgendaTab(){
   var headerEl = document.getElementById('agendaDayHeader');
   if(headerEl){
     if(agendaSelectedDay){
+      var resetLabel = viewMode === 'week' ? 'Ver semana inteira' : 'Ver mês inteiro';
       headerEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
         '<span>📅 Sessões e Rotas em <strong>' + formatDateBR(agendaSelectedDay) + '</strong> (' + listSchedules.length + (selectedDayBirthdays.length ? ' · 🎂 ' + selectedDayBirthdays.length : '') + ')</span>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
           '<button class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;" onclick="openScheduleModal(\'\', \''+agendaSelectedDay+'\')">+ Agendar neste dia</button>' +
           '<button class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;border-color:#f59e0b;color:#b45309;background:#fffbeb;" onclick="openVacationModal(\''+agendaSelectedDay+'\')">🏖️ Bloquear / Férias</button>' +
-          '<button class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;" onclick="clearAgendaDayFilter()">Ver mês inteiro</button>' +
+          (viewMode !== 'day' ? '<button class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;" onclick="clearAgendaDayFilter()">' + resetLabel + '</button>' : '') +
         '</div>' +
       '</div>';
+    } else if(viewMode === 'week'){
+      headerEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+        '<span>📅 Agendamentos da semana <strong>' + escapeHtml(periodLabel) + '</strong> (' + listSchedules.length + ')</span>' +
+        '<span style="font-size:11px;font-weight:500;color:var(--ink-faint);">Toque em um dia acima para filtrar</span>' +
+      '</div>';
     } else {
-      headerEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;">' +
-        '<span>📅 Todos os agendamentos de <strong>' + escapeHtml(monthLabelCap(agendaMonth)) + '</strong> (' + listSchedules.length + ')</span>' +
+      headerEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+        '<span>📅 Todos os agendamentos de <strong>' + escapeHtml(periodLabel) + '</strong> (' + listSchedules.length + ')</span>' +
         '<span style="font-size:11px;font-weight:500;color:var(--ink-faint);">Toque em um dia no calendário para filtrar</span>' +
       '</div>';
     }
@@ -12553,11 +13707,17 @@ function renderAgendaTab(){
         '</div>';
       return;
     }
+    var emptyPeriodTxt = agendaSelectedDay
+      ? 'para ' + formatDateBR(agendaSelectedDay)
+      : (viewMode === 'week' ? 'nesta semana (' + escapeHtml(periodLabel) + ')' : 'neste período');
     listEl.innerHTML = '<div class="empty" style="padding:28px 16px;">' +
       '<div class="icon">📅</div>' +
-      '<h3>Nenhum agendamento ' + (agendaSelectedDay ? 'para ' + formatDateBR(agendaSelectedDay) : 'neste período') + '</h3>' +
+      '<h3>Nenhum agendamento ' + emptyPeriodTxt + '</h3>' +
       '<p>Agende um atendimento único ou gere a escala de toda a semana/mês com sincronização automática no Google Agenda e cálculo de rotas.</p>' +
-      '<button class="btn primary small" style="width:auto;margin:12px auto 0;" onclick="openScheduleModal(\'\', \''+(agendaSelectedDay || '')+'\')">+ Agendar Atendimento</button>' +
+      '<div style="display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap;">' +
+        '<button class="btn primary small" style="width:auto;" onclick="openScheduleModal(\'\', \''+(agendaSelectedDay || agendaAnchorDate || '')+'\')">+ Agendar Atendimento</button>' +
+        (agendaSelectedDay && viewMode !== 'day' ? '<button class="btn ghost small" style="width:auto;" onclick="clearAgendaDayFilter()">' + (viewMode === 'week' ? 'Ver semana inteira' : 'Ver mês inteiro') + '</button>' : '') +
+      '</div>' +
     '</div>';
     return;
   }
@@ -12568,7 +13728,7 @@ function renderAgendaTab(){
 
   // Agrupa agendamentos por data para calcular transições de rota entre pacientes do mesmo dia
   var allByDay = {};
-  monthSchedules.forEach(function(sc){
+  periodSchedules.forEach(function(sc){
     if(!allByDay[sc.data]) allByDay[sc.data] = [];
     allByDay[sc.data].push(sc);
   });
@@ -12733,11 +13893,12 @@ function renderAgendaCalendar(year, month, monthSchedules){
     }
   });
 
-  var firstDay = new Date(year, month, 1).getDay();
+  var weekStart = getCalendarWeekStart();
+  var firstDay = getMonthLeadingBlanks(year, month, weekStart);
   var daysInMonth = new Date(year, month + 1, 0).getDate();
   var todayIso = isoDate(new Date());
 
-  var dows = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+  var dows = getOrderedWeekdays(weekStart, 'short');
   var html = '<div class="cal-grid">';
   dows.forEach(function(d){ html += '<div class="cal-dow">'+d+'</div>'; });
 
@@ -12797,6 +13958,173 @@ function renderAgendaCalendar(year, month, monthSchedules){
       dotsHtml +
     '</div>';
   }
+  html += '</div>';
+  calEl.innerHTML = html;
+}
+
+function getShortAgendaChipName(fullName){
+  var clean = String(fullName || 'Paciente').trim();
+  if(!clean) return 'Paciente';
+  var parts = clean.split(/\s+/);
+  if(parts.length === 1) return parts[0];
+  return parts[0] + ' ' + parts[1].charAt(0).toUpperCase() + '.';
+}
+
+function collectWeekBirthdaysMap(weekRange){
+  var map = {};
+  if(typeof getPatientBirthdaysInMonth !== 'function' || !weekRange || !weekRange.days) return map;
+  var seen = {};
+  weekRange.days.forEach(function(dayObj){
+    if(dayObj.year < MIN_BIRTHDAY_YEAR) return;
+    var k = dayObj.year + '-' + dayObj.month;
+    if(seen[k]) return;
+    seen[k] = true;
+    var mMap = getPatientBirthdaysInMonth(dayObj.year, dayObj.month) || {};
+    Object.keys(mMap).forEach(function(iso){ map[iso] = mMap[iso]; });
+  });
+  return map;
+}
+
+function renderAgendaWeekCalendar(weekRange, weekSchedules){
+  var calEl = document.getElementById('agendaCalendarGrid');
+  if(!calEl || !weekRange || !weekRange.days) return;
+
+  var todayIso = isoDate(new Date());
+  var birthdaysByDay = collectWeekBirthdaysMap(weekRange);
+  var colAccents = ['#d97757', '#6c8ebf', '#82a362', '#d4a64a', '#c97b63', '#8c9aa8', '#6b8299'];
+
+  var itemsByDay = {};
+  var vacByDay = {};
+  (weekSchedules || []).forEach(function(sc){
+    if(!sc || !sc.data) return;
+    var isVac = sc.pacienteId === '__BLOQUEIO__' || sc.status === 'Ausência' || sc.status === 'Férias' || sc.tipo === 'Bloqueio';
+    if(isVac && sc.status !== 'Cancelado'){
+      if(!vacByDay[sc.data]) vacByDay[sc.data] = [];
+      vacByDay[sc.data].push(sc);
+      return;
+    }
+    if(sc.status === 'Cancelado') return;
+    if(!itemsByDay[sc.data]) itemsByDay[sc.data] = [];
+    itemsByDay[sc.data].push(sc);
+  });
+
+  var html = '<div class="cal-week-wrap"><div class="cal-week-grid">';
+  weekRange.days.forEach(function(dayObj, idx){
+    var dIso = dayObj.iso;
+    var dayItems = (itemsByDay[dIso] || []).slice().sort(function(a, b){
+      return String(a.hora || '').localeCompare(String(b.hora || ''));
+    });
+    var dayVacs = vacByDay[dIso] || [];
+    var dayBdays = birthdaysByDay[dIso] || [];
+    var isToday = dIso === todayIso;
+    var isSelected = agendaSelectedDay === dIso;
+    var accent = colAccents[idx % colAccents.length];
+
+    var headCls = 'cal-week-head' + (isToday ? ' is-today' : '') + (isSelected ? ' is-selected' : '');
+    var cntLabel = (dayItems.length > 0 ? String(dayItems.length) : '-') +
+      (dayVacs.length > 0 ? ' 🏖️' : '') +
+      (dayBdays.length > 0 ? ' 🎂' : '');
+    var tipParts = [formatDateBR(dIso)];
+    if(dayItems.length > 0) tipParts.push(dayItems.length + ' atendimento(s)');
+    if(dayVacs.length > 0) tipParts.push(dayVacs[0].pacienteNome || 'Ausência');
+    if(dayBdays.length > 0) tipParts.push('🎂 ' + dayBdays.map(function(bp){ return getPatientDisplayName(bp); }).join(', '));
+
+    html += '<div class="cal-week-col">';
+    html += '<div class="' + headCls + '" style="border-bottom-color:' + (isSelected ? 'var(--primary)' : accent) + ';" onclick="selectAgendaDay(\'' + dIso + '\')" title="' + escapeHtml(tipParts.join(' · ')) + '">' +
+      '<div class="wk-dow">' + dayObj.dowUpper + '</div>' +
+      '<div class="wk-num">' + dayObj.dayNum + '</div>' +
+      '<div class="wk-cnt">' + cntLabel + '</div>' +
+    '</div>';
+
+    dayVacs.forEach(function(v){
+      html += '<div class="cal-week-slot vacation" onclick="focusAgendaDayFromCalendar(\'' + dIso + '\')" title="' + escapeHtml(v.pacienteNome || 'Férias / Ausência') + '">' +
+        '🏖️ ' + escapeHtml(getShortAgendaChipName(v.pacienteNome || 'Ausência')) +
+      '</div>';
+    });
+
+    if(dayItems.length === 0 && dayVacs.length === 0){
+      html += '<div class="cal-week-free" onclick="openScheduleModal(\'\', \'' + dIso + '\')" title="Dia livre · Toque para agendar em ' + formatDateBR(dIso) + '">Livre</div>';
+    } else if(dayItems.length > 0){
+      var slotGroups = [];
+      var slotGroupIdx = {};
+      dayItems.forEach(function(sc){
+        var hrKey = sc.hora ? String(sc.hora).slice(0, 5) : '';
+        if(hrKey && typeof slotGroupIdx[hrKey] === 'number'){
+          slotGroups[slotGroupIdx[hrKey]].items.push(sc);
+        } else {
+          var g = { hora: hrKey, items: [sc] };
+          if(hrKey) slotGroupIdx[hrKey] = slotGroups.length;
+          slotGroups.push(g);
+        }
+      });
+
+      slotGroups.forEach(function(g){
+        if(g.items.length > 1){
+          var grpTip = g.items.map(function(x){
+            return (g.hora || '--:--') + ' ' + getSchedulePatientDisplayName(x) + ' (' + (x.status || 'Agendado') + ')';
+          }).join(' | ');
+          html += '<div class="cal-week-group" onclick="focusAgendaDayFromCalendar(\'' + dIso + '\')" title="' + escapeHtml(grpTip) + '">' +
+            '<div class="cal-week-group-head"><span>' + escapeHtml(g.hora) + '</span><span>👥' + g.items.length + '</span></div>' +
+            g.items.map(function(sc){
+              var isDone = sc.status === 'Realizado';
+              var pName = getShortAgendaChipName(getSchedulePatientDisplayName(sc));
+              return '<div class="cal-week-group-item' + (isDone ? ' done' : '') + '">' +
+                (isDone ? '✓ ' : '') + escapeHtml(pName) +
+              '</div>';
+            }).join('') +
+          '</div>';
+        } else {
+          var sc = g.items[0];
+          var isDone = sc.status === 'Realizado';
+          var fullDisp = getSchedulePatientDisplayName(sc);
+          var shortDisp = getShortAgendaChipName(fullDisp);
+          var hrTxt = g.hora || '--:--';
+          var slotTip = formatDateBR(dIso) + ' ' + hrTxt + ' · ' + fullDisp + ' (' + (sc.status || 'Agendado') + ')';
+          html += '<div class="cal-week-slot' + (isDone ? ' done' : '') + '" onclick="focusAgendaDayFromCalendar(\'' + dIso + '\')" title="' + escapeHtml(slotTip) + '">' +
+            '<div class="wk-time-row"><span>' + escapeHtml(hrTxt) + '</span>' + (isDone ? '<span>✓</span>' : '') + '</div>' +
+            '<div class="wk-name">' + escapeHtml(shortDisp) + '</div>' +
+          '</div>';
+        }
+      });
+    }
+
+    html += '</div>';
+  });
+  html += '</div></div>';
+  calEl.innerHTML = html;
+}
+
+function renderAgendaDayStrip(weekRange, weekSchedules){
+  var calEl = document.getElementById('agendaCalendarGrid');
+  if(!calEl || !weekRange || !weekRange.days) return;
+
+  var todayIso = isoDate(new Date());
+  var birthdaysByDay = collectWeekBirthdaysMap(weekRange);
+  var countByDay = {};
+  var vacByDay = {};
+  (weekSchedules || []).forEach(function(sc){
+    if(!sc || !sc.data || sc.status === 'Cancelado') return;
+    var isVac = sc.pacienteId === '__BLOQUEIO__' || sc.status === 'Ausência' || sc.status === 'Férias' || sc.tipo === 'Bloqueio';
+    if(isVac){ vacByDay[sc.data] = true; return; }
+    countByDay[sc.data] = (countByDay[sc.data] || 0) + 1;
+  });
+
+  var html = '<div class="cal-day-strip">';
+  weekRange.days.forEach(function(dayObj){
+    var dIso = dayObj.iso;
+    var cnt = countByDay[dIso] || 0;
+    var hasVac = !!vacByDay[dIso];
+    var hasBday = (birthdaysByDay[dIso] || []).length > 0;
+    var isToday = dIso === todayIso;
+    var isSelected = dIso === agendaAnchorDate;
+    var cls = 'cal-day-pill' + (isToday ? ' is-today' : '') + (isSelected ? ' is-selected' : '');
+    var metaTxt = (cnt > 0 ? String(cnt) : '·') + (hasVac ? ' 🏖️' : '') + (hasBday ? ' 🎂' : '');
+    html += '<button type="button" class="' + cls + '" onclick="selectAgendaDay(\'' + dIso + '\')" title="' + escapeHtml(formatDateBR(dIso) + (cnt ? ' · ' + cnt + ' atendimento(s)' : ' · Livre')) + '">' +
+      '<span class="dp-dow">' + dayObj.dowUpper + '</span>' +
+      '<span class="dp-num">' + dayObj.dayNum + '</span>' +
+      '<span class="dp-meta">' + metaTxt + '</span>' +
+    '</button>';
+  });
   html += '</div>';
   calEl.innerHTML = html;
 }
@@ -13953,12 +15281,179 @@ async function submitSchedule(){
   }
 }
 
+function computeDateDiffDays(fromIso, toIso){
+  if(!fromIso || !toIso || fromIso === toIso) return 0;
+  var d1 = new Date(fromIso + 'T12:00:00');
+  var d2 = new Date(toIso + 'T12:00:00');
+  if(isNaN(d1.getTime()) || isNaN(d2.getTime())) return 0;
+  return Math.round((d2.getTime() - d1.getTime()) / 86400000);
+}
+
+function shiftIsoDateByDays(isoStr, deltaDays){
+  if(!isoStr || !deltaDays) return isoStr;
+  var d = new Date(isoStr + 'T12:00:00');
+  if(isNaN(d.getTime())) return isoStr;
+  d.setDate(d.getDate() + deltaDays);
+  return isoDate(d);
+}
+
+function getRelatedFutureSchedules(baseSc){
+  if(!baseSc || !baseSc.data) return { allFuture: [], sameDowFuture: [], origDow: -1 };
+  var pObj = getSchedulePatientObj(baseSc);
+  var normBase = normName(baseSc.pacienteNome || '');
+  var baseKey = String(baseSc.data || '') + ' ' + String(baseSc.hora || '00:00');
+  var baseDateObj = new Date(baseSc.data + 'T12:00:00');
+  var origDow = !isNaN(baseDateObj.getTime()) ? baseDateObj.getDay() : -1;
+
+  var allFuture = (schedules || []).filter(function(other){
+    if(!other || other.id === baseSc.id) return false;
+    if(typeof isBlockSchedule === 'function' && isBlockSchedule(other)) return false;
+    var st = other.status || 'Agendado';
+    if(st !== 'Agendado') return false;
+    var samePat = false;
+    if(pObj && typeof scheduleMatchesPatient === 'function'){
+      samePat = scheduleMatchesPatient(other, pObj);
+    } else if(baseSc.pacienteId && other.pacienteId){
+      samePat = (other.pacienteId === baseSc.pacienteId);
+    } else if(normBase){
+      samePat = (normName(other.pacienteNome || '') === normBase);
+    }
+    if(!samePat) return false;
+    var otherKey = String(other.data || '') + ' ' + String(other.hora || '00:00');
+    return otherKey > baseKey;
+  }).sort(function(a, b){
+    var cmpD = String(a.data || '').localeCompare(String(b.data || ''));
+    return cmpD !== 0 ? cmpD : String(a.hora || '').localeCompare(String(b.hora || ''));
+  });
+
+  var sameDowFuture = allFuture.filter(function(other){
+    var d = new Date(other.data + 'T12:00:00');
+    return !isNaN(d.getTime()) && d.getDay() === origDow;
+  });
+
+  return { allFuture: allFuture, sameDowFuture: sameDowFuture, origDow: origDow };
+}
+
+function applyRescheduleChangesToTargets(baseSc, futureTargets, changes){
+  var updated = [];
+  var deltaDays = computeDateDiffDays(changes.origData, changes.novaData);
+  var horaChanged = changes.novaHora !== changes.origHora;
+  var durChanged = changes.novaDur !== changes.origDur;
+  var valChanged = changes.novoVal !== changes.origVal;
+  var stChanged = changes.novoSt !== changes.origSt;
+  var obsChanged = changes.novaObs !== changes.origObs;
+
+  baseSc.data = changes.novaData;
+  baseSc.hora = changes.novaHora;
+  baseSc.duracaoMin = changes.novaDur;
+  baseSc.valor = changes.novoVal;
+  baseSc.status = changes.novoSt;
+  baseSc.observacao = changes.novaObs;
+  if(!baseSc.calendarId && typeof getUserCalendarId === 'function') baseSc.calendarId = getUserCalendarId();
+  updated.push(baseSc);
+
+  (futureTargets || []).forEach(function(fsc){
+    if(!fsc || fsc.id === baseSc.id) return;
+    if(deltaDays !== 0) fsc.data = shiftIsoDateByDays(fsc.data, deltaDays);
+    if(horaChanged) fsc.hora = changes.novaHora;
+    if(durChanged) fsc.duracaoMin = changes.novaDur;
+    if(valChanged) fsc.valor = changes.novoVal;
+    if(stChanged) fsc.status = changes.novoSt;
+    if(obsChanged) fsc.observacao = changes.novaObs;
+    if(!fsc.calendarId && typeof getUserCalendarId === 'function') fsc.calendarId = getUserCalendarId();
+    updated.push(fsc);
+  });
+
+  return updated;
+}
+
+var _editSchedContext = null;
+
 function openEditScheduleModal(id){
   var sc = schedules.find(function(x){ return x.id === id; });
   if(!sc) return;
 
   var dispName = getSchedulePatientDisplayName(sc);
   var st = sc.status || 'Agendado';
+  var rel = getRelatedFutureSchedules(sc);
+  var fullDows = ['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
+  var shortDows = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+  var origDowName = rel.origDow >= 0 ? fullDows[rel.origDow] : '';
+
+  _editSchedContext = {
+    id: sc.id,
+    origData: sc.data || '',
+    origHora: sc.hora || '',
+    origDur: parseInt(sc.duracaoMin, 10) || 50,
+    origVal: parseValor(sc.valor),
+    origSt: st,
+    origObs: String(sc.observacao || '').trim(),
+    origDow: rel.origDow,
+    sameDowIds: rel.sameDowFuture.map(function(x){ return x.id; }),
+    allFutureIds: rel.allFuture.map(function(x){ return x.id; })
+  };
+
+  var scopeBoxHtml = '';
+  if(rel.allFuture.length > 0){
+    var sameDowOptHtml = rel.sameDowFuture.length > 0
+      ? '<label class="resched-scope-opt" id="reschedOptSameDow">' +
+          '<input type="radio" name="editSchedScope" value="future_dow" onchange="onEditSchedScopeChange()">' +
+          '<div>' +
+            '<div class="resched-scope-lbl">Esta e futuras de ' + escapeHtml(origDowName) + ' (' + (rel.sameDowFuture.length + 1) + ' sessões)</div>' +
+            '<div class="resched-scope-sub">Estilo Google Agenda: aplica o mesmo ajuste em todas as próximas ' + escapeHtml(origDowName) + 's agendadas.</div>' +
+          '</div>' +
+        '</label>'
+      : '';
+
+    var customItemsHtml = rel.allFuture.map(function(fsc){
+      var fd = new Date(fsc.data + 'T12:00:00');
+      var fDow = !isNaN(fd.getTime()) ? shortDows[fd.getDay()] : '';
+      return '<label class="resched-custom-item">' +
+        '<input type="checkbox" class="resched-custom-chk" value="' + escapeHtml(fsc.id) + '" checked onchange="updateEditSchedPreview()">' +
+        '<span><strong>' + formatDateBR(fsc.data) + '</strong> (' + fDow + ')' + (fsc.hora ? ' às ' + escapeHtml(fsc.hora) : '') + '</span>' +
+      '</label>';
+    }).join('');
+
+    scopeBoxHtml = '<div class="resched-scope-box">' +
+      '<div class="resched-scope-title">' +
+        '<span>&#128257; Aplicar alteração em:</span>' +
+        '<span style="font-size:10.5px;font-weight:700;color:var(--ink-soft);">' + rel.allFuture.length + ' futura(s)</span>' +
+      '</div>' +
+      '<label class="resched-scope-opt active" id="reschedOptSingle">' +
+        '<input type="radio" name="editSchedScope" value="single" checked onchange="onEditSchedScopeChange()">' +
+        '<div>' +
+          '<div class="resched-scope-lbl">Somente esta sessão (' + formatDateBR(sc.data) + ')</div>' +
+          '<div class="resched-scope-sub">Mantém as demais sessões futuras sem alteração.</div>' +
+        '</div>' +
+      '</label>' +
+      sameDowOptHtml +
+      '<label class="resched-scope-opt" id="reschedOptAllFuture">' +
+        '<input type="radio" name="editSchedScope" value="future_all" onchange="onEditSchedScopeChange()">' +
+        '<div>' +
+          '<div class="resched-scope-lbl">Esta e todas as sessões futuras (' + (rel.allFuture.length + 1) + ' sessões)</div>' +
+          '<div class="resched-scope-sub">Aplica a alteração a todos os próximos agendamentos de ' + escapeHtml(dispName) + '.</div>' +
+        '</div>' +
+      '</label>' +
+      '<label class="resched-scope-opt" id="reschedOptCustom">' +
+        '<input type="radio" name="editSchedScope" value="custom" onchange="onEditSchedScopeChange()">' +
+        '<div>' +
+          '<div class="resched-scope-lbl">Selecionar sessões em bloco manualmente</div>' +
+          '<div class="resched-scope-sub">Escolha exatamente quais sessões futuras remarcar junto.</div>' +
+        '</div>' +
+      '</label>' +
+      '<div id="reschedCustomWrap" class="hidden">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:11px;">' +
+          '<span style="font-weight:700;color:var(--ink-soft);">Sessões futuras incluídas (+ atual):</span>' +
+          '<div style="display:flex;gap:8px;">' +
+            '<button type="button" style="border:none;background:none;color:var(--primary);font-weight:700;cursor:pointer;font-size:11px;padding:0;" onclick="toggleAllReschedCustom(true)">Marcar todas</button>' +
+            '<button type="button" style="border:none;background:none;color:var(--ink-soft);font-weight:600;cursor:pointer;font-size:11px;padding:0;" onclick="toggleAllReschedCustom(false)">Limpar</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="resched-custom-list">' + customItemsHtml + '</div>' +
+      '</div>' +
+      '<div id="reschedPreviewBox" class="resched-preview-pill hidden"></div>' +
+    '</div>';
+  }
 
   var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
     '<div class="modal">' +
@@ -13969,43 +15464,123 @@ function openEditScheduleModal(id){
       '<div class="row-2">' +
         '<div>' +
           '<label>Data *</label>' +
-          '<input id="editSchedData" type="date" value="' + escapeHtml(sc.data || '') + '">' +
+          '<input id="editSchedData" type="date" value="' + escapeHtml(sc.data || '') + '" onchange="updateEditSchedPreview()">' +
         '</div>' +
         '<div>' +
           '<label>Horário *</label>' +
-          '<input id="editSchedHora" type="time" value="' + escapeHtml(sc.hora || '14:00') + '">' +
+          '<input id="editSchedHora" type="time" value="' + escapeHtml(sc.hora || '14:00') + '" onchange="updateEditSchedPreview()">' +
         '</div>' +
       '</div>' +
 
       '<div class="row-2">' +
         '<div>' +
           '<label>Duração (minutos)</label>' +
-          '<input id="editSchedDuracao" type="number" min="15" step="5" value="' + (parseInt(sc.duracaoMin, 10) || 50) + '">' +
+          '<input id="editSchedDuracao" type="number" min="15" step="5" value="' + (parseInt(sc.duracaoMin, 10) || 50) + '" onchange="updateEditSchedPreview()">' +
         '</div>' +
         '<div>' +
           '<label>Valor (R$)</label>' +
-          '<input id="editSchedValor" type="number" step="0.01" inputmode="decimal" value="' + (parseValor(sc.valor) ? parseValor(sc.valor).toFixed(2) : '') + '">' +
+          '<input id="editSchedValor" type="number" step="0.01" inputmode="decimal" value="' + (parseValor(sc.valor) ? parseValor(sc.valor).toFixed(2) : '') + '" onchange="updateEditSchedPreview()">' +
         '</div>' +
       '</div>' +
 
       '<label>Status do Agendamento</label>' +
-      '<select id="editSchedStatus">' +
+      '<select id="editSchedStatus" onchange="updateEditSchedPreview()">' +
         '<option value="Agendado" '+(st==='Agendado'?'selected':'')+'>⏰ Agendado</option>' +
         '<option value="Realizado" '+(st==='Realizado'?'selected':'')+'>✓ Realizado</option>' +
         '<option value="Cancelado" '+(st==='Cancelado'?'selected':'')+'>✕ Cancelado</option>' +
       '</select>' +
 
       '<label>Observação</label>' +
-      '<input id="editSchedObs" type="text" value="' + escapeHtml(sc.observacao || '') + '" placeholder="Ex: Remarcado a pedido do paciente">' +
+      '<input id="editSchedObs" type="text" value="' + escapeHtml(sc.observacao || '') + '" placeholder="Ex: Remarcado a pedido do paciente" oninput="updateEditSchedPreview()">' +
 
-      '<div class="btn-row">' +
+      scopeBoxHtml +
+
+      '<div class="btn-row" style="margin-top:14px;">' +
         '<button class="btn ghost" type="button" onclick="closeModal()">Fechar</button>' +
-        '<button class="btn primary" type="button" onclick="submitEditSchedule(\''+sc.id+'\')">Salvar Alterações</button>' +
+        '<button class="btn primary" id="editSchedSaveBtn" type="button" style="flex:1;" onclick="submitEditSchedule(\''+sc.id+'\')">Salvar Alterações</button>' +
       '</div>' +
     '</div>' +
   '</div>';
 
   openModal(html);
+  updateEditSchedPreview();
+}
+
+function getSelectedEditSchedScope(){
+  var radios = document.querySelectorAll('input[name="editSchedScope"]');
+  for(var i = 0; i < radios.length; i++){
+    if(radios[i].checked) return radios[i].value;
+  }
+  return 'single';
+}
+
+function getSelectedEditSchedFutureIds(scope){
+  if(!_editSchedContext) return [];
+  if(scope === 'future_dow') return _editSchedContext.sameDowIds.slice();
+  if(scope === 'future_all') return _editSchedContext.allFutureIds.slice();
+  if(scope === 'custom'){
+    var chks = document.querySelectorAll('.resched-custom-chk');
+    var ids = [];
+    for(var i = 0; i < chks.length; i++){
+      if(chks[i].checked) ids.push(chks[i].value);
+    }
+    return ids;
+  }
+  return [];
+}
+
+function toggleAllReschedCustom(checked){
+  var chks = document.querySelectorAll('.resched-custom-chk');
+  for(var i = 0; i < chks.length; i++) chks[i].checked = !!checked;
+  updateEditSchedPreview();
+}
+
+function onEditSchedScopeChange(){
+  var scope = getSelectedEditSchedScope();
+  var map = {
+    single: 'reschedOptSingle',
+    future_dow: 'reschedOptSameDow',
+    future_all: 'reschedOptAllFuture',
+    custom: 'reschedOptCustom'
+  };
+  Object.keys(map).forEach(function(k){
+    var el = document.getElementById(map[k]);
+    if(el) el.classList.toggle('active', k === scope);
+  });
+  var cw = document.getElementById('reschedCustomWrap');
+  if(cw) cw.classList.toggle('hidden', scope !== 'custom');
+  updateEditSchedPreview();
+}
+
+function updateEditSchedPreview(){
+  if(!_editSchedContext) return;
+  var scope = getSelectedEditSchedScope();
+  var futureIds = getSelectedEditSchedFutureIds(scope);
+  var totalCount = 1 + futureIds.length;
+  var btn = document.getElementById('editSchedSaveBtn');
+  if(btn){
+    btn.textContent = totalCount > 1 ? ('Remarcar ' + totalCount + ' sessões') : 'Salvar Alterações';
+  }
+  var prevEl = document.getElementById('reschedPreviewBox');
+  if(!prevEl) return;
+  if(scope === 'single' || futureIds.length === 0){
+    prevEl.classList.add('hidden');
+    prevEl.textContent = '';
+    return;
+  }
+  var novaData = document.getElementById('editSchedData') ? document.getElementById('editSchedData').value : _editSchedContext.origData;
+  var novaHora = document.getElementById('editSchedHora') ? document.getElementById('editSchedHora').value : _editSchedContext.origHora;
+  var deltaDays = computeDateDiffDays(_editSchedContext.origData, novaData);
+  var parts = [];
+  if(deltaDays !== 0){
+    parts.push('deslocamento de ' + (deltaDays > 0 ? '+' : '') + deltaDays + ' dia(s)');
+  }
+  if(novaHora && novaHora !== _editSchedContext.origHora){
+    parts.push('novo horário ' + novaHora);
+  }
+  var detail = parts.length ? (': ' + parts.join(' · ')) : ' (alterações de duração, valor, status ou observação)';
+  prevEl.textContent = '✨ Serão atualizadas ' + totalCount + ' sessões (atual + ' + futureIds.length + ' futura' + (futureIds.length === 1 ? '' : 's') + ')' + detail + '.';
+  prevEl.classList.remove('hidden');
 }
 
 async function submitEditSchedule(id){
@@ -14022,13 +15597,29 @@ async function submitEditSchedule(id){
   if(!isValidIsoDay(novaData)){ alert('Informe uma data válida.'); return; }
   if(!/^\d{1,2}:\d{2}$/.test(String(novaHora || ''))){ alert('Informe um horário válido.'); return; }
 
-  sc.data = novaData;
-  sc.hora = novaHora;
-  sc.duracaoMin = novaDur;
-  sc.valor = novoVal;
-  sc.status = novoSt;
-  sc.observacao = novaObs;
-  if(!sc.calendarId) sc.calendarId = getUserCalendarId();
+  var scope = getSelectedEditSchedScope();
+  var futureIds = getSelectedEditSchedFutureIds(scope);
+  var futureTargets = futureIds.map(function(fid){
+    return schedules.find(function(x){ return x.id === fid; });
+  }).filter(Boolean);
+
+  var changes = {
+    origData: sc.data || '',
+    origHora: sc.hora || '',
+    origDur: parseInt(sc.duracaoMin, 10) || 50,
+    origVal: parseValor(sc.valor),
+    origSt: sc.status || 'Agendado',
+    origObs: String(sc.observacao || '').trim(),
+    novaData: novaData,
+    novaHora: novaHora,
+    novaDur: novaDur,
+    novoVal: novoVal,
+    novoSt: novoSt,
+    novaObs: novaObs,
+    scope: scope
+  };
+
+  var updatedList = applyRescheduleChangesToTargets(sc, futureTargets, changes);
 
   var pObj = getSchedulePatientObj(sc);
   var patDisp = getSchedulePatientDisplayName(sc);
@@ -14040,38 +15631,39 @@ async function submitEditSchedule(id){
   renderAgendaTab();
   renderList();
   renderPatientsTab();
-  showToast('Agendamento atualizado!', 'ok');
+  showToast(updatedList.length > 1 ? (updatedList.length + ' agendamentos remarcados!') : 'Agendamento atualizado!', 'ok');
 
-  // Atualização direta na Google Agenda via API v3 (OAuth)
   var gcalToken = obterGoogleCalendarTokenSalvo();
-  if(gcalToken){
-    updateDirectGCalEvent(sc).then(function(updId){
-      if(updId && updId !== sc.calendarEventId){
-        sc.calendarEventId = updId;
-        saveLocalSchedules();
-        renderAgendaTab();
+  var failedSync = 0;
+  for(var i = 0; i < updatedList.length; i++){
+    var item = updatedList[i];
+    if(gcalToken){
+      try{
+        var updId = await updateDirectGCalEvent(item);
+        if(updId && updId !== item.calendarEventId) item.calendarEventId = updId;
+      }catch(e){}
+    }
+    try{
+      var resp = await postAction(Object.assign({
+        action: 'update_schedule',
+        pacienteDisplay: patDisp,
+        telefone: patTel,
+        endereco: patEnd
+      }, item));
+      if(resp && resp.calendarEventId && !item.calendarEventId){
+        item.calendarEventId = resp.calendarEventId;
       }
-    });
+    }catch(err){
+      failedSync++;
+      console.warn('Aviso ao sincronizar edição de agendamento:', err);
+    }
   }
-
-  try{
-    var resp = await postAction(Object.assign({
-      action: 'update_schedule',
-      pacienteDisplay: patDisp,
-      telefone: patTel,
-      endereco: patEnd
-    }, sc));
-    if(resp && resp.calendarEventId && !sc.calendarEventId){
-      sc.calendarEventId = resp.calendarEventId;
-      saveLocalSchedules();
-      renderAgendaTab();
-    }
-    if(sc.calendarEventId){
-      showToast('Google Agenda atualizada!', 'ok');
-    }
-  }catch(err){
-    console.warn('Aviso ao sincronizar edição de agendamento:', err);
-    showToast('⚠️ Alteração salva localmente, mas falhou ao sincronizar na planilha.', 'err');
+  saveLocalSchedules();
+  renderAgendaTab();
+  if(failedSync > 0){
+    showToast('⚠️ ' + failedSync + ' agendamento(s) salvo(s) localmente, mas falhou ao sincronizar na planilha.', 'err');
+  } else if(updatedList.some(function(x){ return !!x.calendarEventId; })){
+    showToast('Google Agenda atualizada!', 'ok');
   }
 }
 

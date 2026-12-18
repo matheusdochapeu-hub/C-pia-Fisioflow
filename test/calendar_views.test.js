@@ -1,0 +1,242 @@
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const htmlPath = path.join(__dirname, '..', 'atendimentos.html');
+const htmlSource = fs.readFileSync(htmlPath, 'utf8');
+
+function extractMainScript(html) {
+  const scripts = [...html.matchAll(/<script(?:\s+[^>]*)?>([\s\S]*?)<\/script>/gi)]
+    .map((m) => m[1])
+    .filter((s) => s.trim().length > 1000);
+  assert.ok(scripts.length > 0, 'Script principal não encontrado em atendimentos.html');
+  return scripts[scripts.length - 1];
+}
+
+function buildCalendarSandbox(storageInit = {}) {
+  const store = { ...storageInit };
+  const elements = {};
+  const makeEl = (id) => {
+    const classes = new Set();
+    const attrs = {};
+    const el = {
+      id,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      title: '',
+      className: '',
+      style: {},
+      classList: {
+        add: (c) => classes.add(c),
+        remove: (c) => classes.delete(c),
+        toggle: (c, force) => {
+          if (force === true) classes.add(c);
+          else if (force === false) classes.delete(c);
+          else if (classes.has(c)) classes.delete(c);
+          else classes.add(c);
+        },
+        contains: (c) => classes.has(c)
+      },
+      setAttribute: (k, v) => { attrs[k] = String(v); },
+      getAttribute: (k) => attrs[k] || null,
+      scrollIntoView: () => {}
+    };
+    elements[id] = el;
+    return el;
+  };
+
+  [
+    'agendaViewBtnMonth', 'agendaViewBtnWeek', 'agendaViewBtnDay',
+    'agendaWeekStartBtn', 'agendaToggleScopeBtn', 'agendaMonthLabel',
+    'agendaCalPeriodTitle', 'agendaFilterPatient', 'agendaFilterStatus',
+    'agendaKpiTotal', 'agendaKpiTotalLabel', 'agendaKpiPending',
+    'agendaKpiDone', 'agendaKpiVacation', 'agendaCalSummary',
+    'agendaCalendarGrid', 'agendaDayHeader', 'agendaDayList',
+    'agendaBirthdayBanner', 'agendaShowNotifsBtn', 'agendaBirthdayTabBadge',
+    'agendaKpiCardTotal', 'agendaKpiCardPending', 'agendaKpiCardDone', 'agendaKpiCardVacation'
+  ].forEach(makeEl);
+
+  const ctx = {
+    console,
+    Date,
+    Math,
+    JSON,
+    Object,
+    Array,
+    String,
+    Number,
+    Boolean,
+    RegExp,
+    parseInt,
+    parseFloat,
+    isNaN,
+    isFinite,
+    encodeURIComponent,
+    decodeURIComponent,
+    URLSearchParams,
+    URL,
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    setInterval: () => 0,
+    clearInterval: () => {},
+    fetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) }),
+    navigator: {},
+    location: { href: 'http://localhost/', search: '', hash: '' },
+    history: { pushState: () => {}, replaceState: () => {} },
+    localStorage: {
+      getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
+      setItem: (k, v) => { store[k] = String(v); },
+      removeItem: (k) => { delete store[k]; }
+    },
+    document: {
+      getElementById: (id) => elements[id] || null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener: () => {},
+      body: { classList: { add: () => {}, remove: () => {} } }
+    },
+    window: { addEventListener: () => {}, innerWidth: 420, location: { href: 'http://localhost/', search: '', hash: '' }, matchMedia: () => ({ matches: false }) }
+  };
+  ctx.self = ctx;
+  ctx.globalThis = ctx;
+
+  const mainScript = extractMainScript(htmlSource);
+  assert.doesNotThrow(() => new vm.Script(mainScript), 'Sintaxe JS de atendimentos.html deve ser válida');
+
+  const safeScript = mainScript
+    .replace(/window\.addEventListener\s*\(/g, '(function(){})(')
+    .replace(/document\.addEventListener\s*\(/g, '(function(){})(')
+    .replace(/\b(initApp|boot|init|verificarModoDev)\s*\(\s*\)\s*;/g, '')
+    .replace(/\bcontabilizarAcesso\s*\([^)]*\)\s*;/g, '');
+  vm.createContext(ctx);
+  vm.runInContext(safeScript, ctx);
+  ctx.updateGCalBannerUI = () => {};
+  ctx.updateCheckinTabVisibility = () => {};
+  ctx.verificarConexaoGCalSilenciosa = () => {};
+  return { ctx, store, elements };
+}
+
+describe('Calendário da Aba Agenda — Mês/Semana/Dia e Início da Semana', () => {
+  it('possui controles de Mês/Semana/Dia e configuração do dia inicial na UI', () => {
+    for (const marker of [
+      'id="agendaViewBtnMonth"',
+      'id="agendaViewBtnWeek"',
+      'id="agendaViewBtnDay"',
+      'id="agendaWeekStartBtn"',
+      'id="agendaCalPeriodTitle"',
+      'id="agendaCalSummary"',
+      'function setAgendaViewMode(',
+      'function getCalendarWeekStart(',
+      'function openWeekStartSettingsModal(',
+      'function renderAgendaWeekCalendar(',
+      'function renderAgendaDayStrip('
+    ]) {
+      assert.ok(htmlSource.includes(marker), `Esperado encontrar ${marker} em atendimentos.html`);
+    }
+  });
+
+  it('inicia a semana na segunda-feira (1) por padrão e permite domingo (0) ou dia personalizado', () => {
+    const { ctx, store } = buildCalendarSandbox();
+    assert.equal(ctx.getCalendarWeekStart(), 1);
+    assert.deepEqual(Array.from(ctx.getOrderedWeekdays(1, 'short')), ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']);
+    assert.deepEqual(Array.from(ctx.getOrderedWeekdays(0, 'short')), ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']);
+    assert.deepEqual(Array.from(ctx.getOrderedWeekdays(3, 'short')), ['Qua', 'Qui', 'Sex', 'Sáb', 'Dom', 'Seg', 'Ter']);
+
+    assert.equal(ctx.getMonthLeadingBlanks(2026, 10, 1), 6);
+    assert.equal(ctx.getMonthLeadingBlanks(2026, 10, 0), 0);
+    assert.equal(ctx.getMonthLeadingBlanks(2026, 10, 3), 4);
+
+    ctx.setCalendarWeekStart(0);
+    assert.equal(ctx.getCalendarWeekStart(), 0);
+    assert.equal(store[ctx.CAL_WEEK_START_KEY], '0');
+
+    ctx.setCalendarWeekStart(4);
+    assert.equal(ctx.getCalendarWeekStart(), 4);
+    assert.equal(ctx.getWeekStartRangeShortLabel(4), 'Qui→Qua');
+  });
+
+  it('calcula corretamente intervalos semanais (inclusive cruzando meses) e rótulos de período', () => {
+    const { ctx } = buildCalendarSandbox();
+    const wkMon = ctx.getCalendarWeekRange('2026-11-12', 1);
+    assert.equal(wkMon.startIso, '2026-11-09');
+    assert.equal(wkMon.endIso, '2026-11-15');
+    assert.equal(wkMon.days.length, 7);
+    assert.equal(wkMon.days[0].dowUpper, 'SEG');
+    assert.equal(wkMon.days[6].dowUpper, 'DOM');
+
+    const wkSun = ctx.getCalendarWeekRange('2026-11-12', 0);
+    assert.equal(wkSun.startIso, '2026-11-08');
+    assert.equal(wkSun.endIso, '2026-11-14');
+    assert.equal(wkSun.days[0].dowUpper, 'DOM');
+    assert.equal(wkSun.days[6].dowUpper, 'SÁB');
+
+    const wkCross = ctx.getCalendarWeekRange('2026-12-02', 1);
+    assert.equal(wkCross.startIso, '2026-11-30');
+    assert.equal(wkCross.endIso, '2026-12-06');
+
+    const lblSame = ctx.formatAgendaPeriodLabel('week', '2026-11-12', new Date(2026, 10, 1), 1);
+    assert.match(lblSame, /^9 a 15 de novembro/);
+    const lblCross = ctx.formatAgendaPeriodLabel('week', '2026-12-02', new Date(2026, 11, 1), 1);
+    assert.match(lblCross, /^30 de nov a 6 de dez/);
+  });
+
+  it('filtra atendimentos conforme seleção Mês, Semana e Dia em renderAgendaTab()', () => {
+    const { ctx, elements } = buildCalendarSandbox();
+    ctx.updateGCalBannerUI = () => {};
+    ctx.updateCheckinTabVisibility = () => {};
+    ctx.verificarConexaoGCalSilenciosa = () => {};
+    ctx.populateAgendaFilters = () => {};
+    ctx.renderAgendaBirthdayNotification = () => {};
+    ctx.reconcileSchedulesWithEntries = () => {};
+    ctx.rebuildFinancialDupIndex = () => {};
+    ctx.renderDepartureFromHomeCard = () => '';
+    ctx.renderTransitionCardBetweenSchedules = () => '';
+    ctx.requestRoutesCalculation = () => {};
+    ctx.isFinancialsHidden = () => false;
+
+    ctx.patients = [
+      { id: 'p1', nome: 'Ana Maria Silva', valorPadrao: 120 },
+      { id: 'p2', nome: 'Bruno Costa', valorPadrao: 150 },
+      { id: 'p3', nome: 'Carla Souza', valorPadrao: 130 }
+    ];
+    ctx.entries = [];
+    ctx.schedules = [
+      { id: 's1', pacienteId: 'p1', pacienteNome: 'Ana Maria Silva', data: '2026-11-04', hora: '09:00', status: 'Realizado', valor: 120 },
+      { id: 's2', pacienteId: 'p1', pacienteNome: 'Ana Maria Silva', data: '2026-11-10', hora: '14:00', status: 'Agendado', valor: 120 },
+      { id: 's3', pacienteId: 'p2', pacienteNome: 'Bruno Costa', data: '2026-11-10', hora: '14:00', status: 'Realizado', valor: 150 },
+      { id: 's4', pacienteId: 'p3', pacienteNome: 'Carla Souza', data: '2026-11-12', hora: '10:00', status: 'Agendado', valor: 130 },
+      { id: 's5', pacienteId: 'p2', pacienteNome: 'Bruno Costa', data: '2026-11-25', hora: '16:00', status: 'Agendado', valor: 150 }
+    ];
+
+    ctx.agendaMonth = new Date(2026, 10, 1);
+    ctx.agendaAnchorDate = '2026-11-10';
+    ctx.agendaSelectedDay = null;
+    ctx.setAgendaViewMode('month');
+    assert.equal(elements.agendaKpiTotal.textContent, 5);
+    assert.ok(elements.agendaCalendarGrid.innerHTML.includes('cal-grid'));
+    assert.ok(elements.agendaCalendarGrid.innerHTML.indexOf('>Seg<') < elements.agendaCalendarGrid.innerHTML.indexOf('>Dom<'));
+    assert.ok(elements.agendaDayList.innerHTML.includes('04/11/2026'));
+    assert.ok(elements.agendaDayList.innerHTML.includes('25/11/2026'));
+
+    ctx.agendaAnchorDate = '2026-11-10';
+    ctx.setAgendaViewMode('week');
+    assert.equal(elements.agendaKpiTotal.textContent, 3);
+    assert.ok(elements.agendaCalendarGrid.innerHTML.includes('cal-week-grid'));
+    assert.ok(elements.agendaCalendarGrid.innerHTML.includes('cal-week-group'));
+    assert.ok(elements.agendaCalendarGrid.innerHTML.includes('cal-week-free'));
+    assert.ok(elements.agendaDayList.innerHTML.includes('10/11/2026'));
+    assert.ok(elements.agendaDayList.innerHTML.includes('12/11/2026'));
+    assert.ok(!elements.agendaDayList.innerHTML.includes('04/11/2026'));
+    assert.ok(!elements.agendaDayList.innerHTML.includes('25/11/2026'));
+
+    ctx.agendaAnchorDate = '2026-11-10';
+    ctx.setAgendaViewMode('day');
+    assert.equal(elements.agendaKpiTotal.textContent, 2);
+    assert.ok(elements.agendaCalendarGrid.innerHTML.includes('cal-day-strip'));
+    assert.ok(elements.agendaDayList.innerHTML.includes('10/11/2026'));
+    assert.ok(!elements.agendaDayList.innerHTML.includes('12/11/2026'));
+  });
+});
