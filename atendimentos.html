@@ -12989,27 +12989,24 @@ function shiftAgendaMonth(delta){
 }
 
 function selectAgendaDay(dayIso){
-  var mode = getAgendaViewMode();
-  if(mode === 'day'){
-    agendaAnchorDate = dayIso;
-    agendaSelectedDay = dayIso;
-    var dSel = new Date(dayIso + 'T12:00:00');
-    if(!isNaN(dSel.getTime())) agendaMonth = new Date(dSel.getFullYear(), dSel.getMonth(), 1);
-    renderAgendaTab();
-    return;
-  }
-  if(agendaSelectedDay === dayIso){
-    agendaSelectedDay = null;
-  } else {
-    agendaSelectedDay = dayIso;
-    agendaAnchorDate = dayIso;
-  }
+  if(!dayIso) return;
+  agendaViewMode = 'day';
+  try{ localStorage.setItem(AGENDA_VIEW_MODE_KEY, 'day'); }catch(e){}
+  agendaAnchorDate = dayIso;
+  agendaSelectedDay = dayIso;
+  var dSel = new Date(dayIso + 'T12:00:00');
+  if(!isNaN(dSel.getTime())) agendaMonth = new Date(dSel.getFullYear(), dSel.getMonth(), 1);
   renderAgendaTab();
 }
 
 function focusAgendaDayFromCalendar(dayIso){
+  if(!dayIso) return;
+  agendaViewMode = 'day';
+  try{ localStorage.setItem(AGENDA_VIEW_MODE_KEY, 'day'); }catch(e){}
   agendaSelectedDay = dayIso;
   agendaAnchorDate = dayIso;
+  var dSel = new Date(dayIso + 'T12:00:00');
+  if(!isNaN(dSel.getTime())) agendaMonth = new Date(dSel.getFullYear(), dSel.getMonth(), 1);
   renderAgendaTab();
   var headerEl = document.getElementById('agendaDayHeader');
   if(headerEl && typeof headerEl.scrollIntoView === 'function'){
@@ -13942,33 +13939,48 @@ function renderAgendaTab(){
     '</div>';
   }).join('');
 
+  var focusDayIso = agendaAnchorDate || isoDate(new Date());
   var headerEl = document.getElementById('agendaDayHeader');
   if(headerEl){
-    if(agendaSelectedDay){
-      var resetLabel = viewMode === 'week' ? 'Ver semana inteira' : 'Ver mês inteiro';
+    if(viewMode === 'day'){
+      var dayTarget = agendaSelectedDay || focusDayIso;
       headerEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
-        '<span>📅 Sessões e Rotas em <strong>' + formatDateBR(agendaSelectedDay) + '</strong> (' + listSchedules.length + (selectedDayBirthdays.length ? ' · 🎂 ' + selectedDayBirthdays.length : '') + ')</span>' +
+        '<span>📅 Sessões e Rotas em <strong>' + formatDateBR(dayTarget) + '</strong> (' + listSchedules.length + (selectedDayBirthdays.length ? ' · 🎂 ' + selectedDayBirthdays.length : '') + ')</span>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-          '<button class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;" onclick="openScheduleModal(\'\', \''+agendaSelectedDay+'\')">+ Agendar neste dia</button>' +
-          '<button class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;border-color:#f59e0b;color:#b45309;background:#fffbeb;" onclick="openVacationModal(\''+agendaSelectedDay+'\')">🏖️ Bloquear / Férias</button>' +
-          (viewMode !== 'day' ? '<button class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;" onclick="clearAgendaDayFilter()">' + resetLabel + '</button>' : '') +
+          '<button class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;" onclick="openScheduleModal(\'\', \''+dayTarget+'\')">+ Agendar neste dia</button>' +
+          '<button class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;border-color:#f59e0b;color:#b45309;background:#fffbeb;" onclick="openVacationModal(\''+dayTarget+'\')">🏖️ Bloquear / Férias</button>' +
         '</div>' +
       '</div>';
     } else if(viewMode === 'week'){
       headerEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
-        '<span>📅 Agendamentos da semana <strong>' + escapeHtml(periodLabel) + '</strong> (' + listSchedules.length + ')</span>' +
-        '<span style="font-size:11px;font-weight:500;color:var(--ink-faint);">Toque em um dia acima para filtrar</span>' +
+        '<span>📅 Semana <strong>' + escapeHtml(periodLabel) + '</strong> (' + totalCount + ' ' + (totalCount === 1 ? 'atendimento' : 'atendimentos') + ')</span>' +
+        '<span style="font-size:11px;font-weight:500;color:var(--ink-faint);">Toque em um dia acima para ver horários e rotas</span>' +
       '</div>';
     } else {
       headerEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
-        '<span>📅 Todos os agendamentos de <strong>' + escapeHtml(periodLabel) + '</strong> (' + listSchedules.length + ')</span>' +
-        '<span style="font-size:11px;font-weight:500;color:var(--ink-faint);">Toque em um dia no calendário para filtrar</span>' +
+        '<span>📅 Mês de <strong>' + escapeHtml(periodLabel) + '</strong> (' + totalCount + ' ' + (totalCount === 1 ? 'atendimento' : 'atendimentos') + ')</span>' +
+        '<span style="font-size:11px;font-weight:500;color:var(--ink-faint);">Toque em um dia acima para ver horários e rotas</span>' +
       '</div>';
     }
   }
 
   var listEl = document.getElementById('agendaDayList');
   if(!listEl) return;
+
+  if(viewMode !== 'day'){
+    listEl.innerHTML =
+      '<div class="card" style="padding:14px 16px;text-align:center;background:var(--surface);border:1px dashed var(--line-strong);">' +
+        '<div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:10px;line-height:1.45;">' +
+          'No calendário <strong>' + (viewMode === 'week' ? 'Semanal' : 'Mensal') + '</strong>, horários e rotas ficam ocultos para manter a visão limpa.<br>' +
+          'Toque em um dia no calendário acima ou abra o <strong>Calendário Diário</strong> para ver os atendimentos e rotas do dia.' +
+        '</div>' +
+        '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">' +
+          '<button type="button" class="btn small primary" style="width:auto;" onclick="focusAgendaDayFromCalendar(\''+focusDayIso+'\')">📅 Abrir Calendário Diário (' + formatDateBR(focusDayIso).slice(0, 5) + ')</button>' +
+          '<button type="button" class="btn small ghost" style="width:auto;" onclick="openRouteSimulatorModal(\'\', \'day\', \''+focusDayIso+'\')">🚗 Rota do Dia no Assistente</button>' +
+        '</div>' +
+      '</div>';
+    return;
+  }
 
   if(listSchedules.length === 0){
     if(dayBirthdaysHtml){
@@ -14057,9 +14069,9 @@ function renderAgendaTab(){
     var valNum = parseValor(sc.valor);
     var valTxt = valNum > 0 ? (hiddenFin ? 'R$ ••••' : formatMoney(valNum)) : '';
 
-    // Calcula card de rota antes deste atendimento (se não estiver filtrando apenas 1 paciente específico)
+    // Calcula card de rota antes deste atendimento (apenas no calendário diário e sem filtro de paciente único)
     var routeBeforeHtml = '';
-    if(!filterPid && st !== 'Cancelado' && !isBlockSchedule(sc)){
+    if(viewMode === 'day' && !filterPid && st !== 'Cancelado' && !isBlockSchedule(sc)){
       var dayAll = allByDay[sc.data] || [];
       var dayActive = dayAll.filter(function(x){ return x.status !== 'Cancelado' && !isBlockSchedule(x); });
       var actIdx = dayActive.findIndex(function(x){ return x.id === sc.id; });
@@ -14859,7 +14871,7 @@ async function previewPatientFormRoutes(currentPatId){
   });
 }
 
-function openRouteSimulatorModal(preSelectPatientId){
+function openRouteSimulatorModal(preSelectPatientId, initialMode, initialDateIso){
   var activePatients = patients.filter(function(p){ return p.arquivado !== 'Sim'; }).sort(function(a,b){
     return getPatientDisplayName(a).localeCompare(getPatientDisplayName(b), 'pt-BR');
   });
@@ -14867,6 +14879,8 @@ function openRouteSimulatorModal(preSelectPatientId){
   var homeAddr = getHomeAddress();
   var kml = getCarKmPerLiter();
   var gasPrice = getGasPrice();
+  var defaultDayDate = initialDateIso || agendaSelectedDay || agendaAnchorDate || isoDate(new Date());
+  var activeMode = initialMode || (preSelectPatientId ? 'sim' : 'day');
 
   var patOptsA = '<option value="__HOME__">🏠 Endereço Base / Consultório (' + escapeHtml(homeAddr || 'Não configurado') + ')</option>' +
     activePatients.map(function(p){
@@ -14885,51 +14899,73 @@ function openRouteSimulatorModal(preSelectPatientId){
     '<div class="modal">' +
       '<div class="grabber"></div>' +
       '<h2>🚗 Assistente de Rotas & Combustível</h2>' +
-      '<p style="font-size:12px;color:var(--ink-soft);margin-bottom:10px;">Simule o tempo de chegada entre pacientes, verifique quem permite atendimento em sequência (limite de 8 a 9 min de carro) e compare se compensa ir em casa ou esperar na rua.</p>' +
+      '<p style="font-size:12px;color:var(--ink-soft);margin-bottom:10px;">Veja a rota completa do dia selecionado conforme os pacientes forem cadastrados ou simule o deslocamento entre atendimentos.</p>' +
 
       '<div style="padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-xs);margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11.5px;">' +
         '<div>' +
-          '🏠 <strong>Base:</strong> ' + escapeHtml(homeAddr) + '<br>' +
+          '🏠 <strong>Base:</strong> ' + escapeHtml(homeAddr || 'Não configurada') + '<br>' +
           '⛽ <strong>Consumo:</strong> ' + String(kml).replace('.', ',') + ' km/L na cidade · <strong>Gasolina:</strong> ' + formatMoney(gasPrice) + '/L' +
         '</div>' +
         '<button type="button" class="btn small ghost" style="width:auto;padding:5px 10px;font-size:11px;" onclick="openCalendarSettingsModal()">⚙️ Configurar</button>' +
       '</div>' +
 
-      '<label>Origem (Paciente Atual ou Endereço Base)</label>' +
-      '<select id="simOriginSelect" onchange="runRouteSimulator()">' + patOptsA + '</select>' +
-
-      '<div class="row-2">' +
-        '<div>' +
-          '<label>Horário da 1ª Sessão</label>' +
-          '<input id="simHora1" type="time" value="14:00" onchange="runRouteSimulator()">' +
-        '</div>' +
-        '<div>' +
-          '<label>Duração 1ª Sessão (min)</label>' +
-          '<input id="simDur1" type="number" value="50" min="15" step="5" onchange="runRouteSimulator()">' +
-        '</div>' +
+      '<div style="display:flex;gap:6px;margin-bottom:12px;">' +
+        '<button type="button" id="routeModeBtnDay" class="btn small ' + (activeMode === 'day' ? 'primary' : 'ghost') + '" style="flex:1;" onclick="switchRouteAssistantMode(\'day\')">🗓️ Rota do Dia Selecionado</button>' +
+        '<button type="button" id="routeModeBtnSim" class="btn small ' + (activeMode === 'sim' ? 'primary' : 'ghost') + '" style="flex:1;" onclick="switchRouteAssistantMode(\'sim\')">🔁 Simular Trecho</button>' +
       '</div>' +
 
-      '<label>Destino (Próximo Paciente)</label>' +
-      '<select id="simDestSelect" onchange="runRouteSimulator()">' + patOptsB + '</select>' +
-
-      '<div class="row-2">' +
-        '<div>' +
-          '<label>Horário do Próximo Paciente</label>' +
-          '<input id="simHora2" type="time" value="15:00" onchange="runRouteSimulator()">' +
+      '<div id="routeDayPanel" style="' + (activeMode === 'day' ? '' : 'display:none;') + '">' +
+        '<div style="display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;margin-bottom:10px;">' +
+          '<div style="flex:1;min-width:150px;">' +
+            '<label style="margin-top:0;">Dia selecionado</label>' +
+            '<input id="simDayRouteDate" type="date" value="' + escapeHtml(defaultDayDate) + '" onchange="runDayRouteAssistant()">' +
+          '</div>' +
+          '<div style="display:flex;gap:5px;">' +
+            '<button type="button" class="btn small ghost" style="width:auto;padding:7px 10px;" onclick="shiftDayRouteAssistant(-1)" title="Dia anterior">&lsaquo;</button>' +
+            '<button type="button" class="btn small ghost" style="width:auto;padding:7px 10px;" onclick="setDayRouteAssistantToday()">Hoje</button>' +
+            '<button type="button" class="btn small ghost" style="width:auto;padding:7px 10px;" onclick="shiftDayRouteAssistant(1)" title="Próximo dia">&rsaquo;</button>' +
+          '</div>' +
         '</div>' +
-        '<div>' +
-          '<label>Cenário Rápido</label>' +
-          '<select id="simQuickScenario" onchange="applyQuickSimScenario(this.value)">' +
-            '<option value="14_15">Sessão colada (14:00 → 15:00 · 8-9 min)</option>' +
-            '<option value="14_16_cancel">Paciente das 15h cancelou (14:00 → 16:00)</option>' +
-            '<option value="10_14_home">Manhã/Tarde (10:00 → 14:00 · Ir p/ Casa)</option>' +
-          '</select>' +
-        '</div>' +
+        '<div id="simDayResultBox"></div>' +
       '</div>' +
 
-      '<div id="simResultBox" style="margin-top:12px;"></div>' +
+      '<div id="routeSimPanel" style="' + (activeMode === 'sim' ? '' : 'display:none;') + '">' +
+        '<label>Origem (Paciente Atual ou Endereço Base)</label>' +
+        '<select id="simOriginSelect" onchange="runRouteSimulator()">' + patOptsA + '</select>' +
 
-      '<div id="simAllPatientsMatrixBox" style="margin-top:14px;"></div>' +
+        '<div class="row-2">' +
+          '<div>' +
+            '<label>Horário da 1ª Sessão</label>' +
+            '<input id="simHora1" type="time" value="14:00" onchange="runRouteSimulator()">' +
+          '</div>' +
+          '<div>' +
+            '<label>Duração 1ª Sessão (min)</label>' +
+            '<input id="simDur1" type="number" value="50" min="15" step="5" onchange="runRouteSimulator()">' +
+          '</div>' +
+        '</div>' +
+
+        '<label>Destino (Próximo Paciente)</label>' +
+        '<select id="simDestSelect" onchange="runRouteSimulator()">' + patOptsB + '</select>' +
+
+        '<div class="row-2">' +
+          '<div>' +
+            '<label>Horário do Próximo Paciente</label>' +
+            '<input id="simHora2" type="time" value="15:00" onchange="runRouteSimulator()">' +
+          '</div>' +
+          '<div>' +
+            '<label>Cenário Rápido</label>' +
+            '<select id="simQuickScenario" onchange="applyQuickSimScenario(this.value)">' +
+              '<option value="14_15">Sessão colada (14:00 → 15:00 · 8-9 min)</option>' +
+              '<option value="14_16_cancel">Paciente das 15h cancelou (14:00 → 16:00)</option>' +
+              '<option value="10_14_home">Manhã/Tarde (10:00 → 14:00 · Ir p/ Casa)</option>' +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+
+        '<div id="simResultBox" style="margin-top:12px;"></div>' +
+
+        '<div id="simAllPatientsMatrixBox" style="margin-top:14px;"></div>' +
+      '</div>' +
 
       '<div class="btn-row">' +
         '<button class="btn primary" type="button" onclick="closeModal()">Fechar</button>' +
@@ -14938,7 +14974,210 @@ function openRouteSimulatorModal(preSelectPatientId){
   '</div>';
 
   openModal(html);
-  runRouteSimulator();
+  switchRouteAssistantMode(activeMode);
+}
+
+function switchRouteAssistantMode(mode){
+  var isDay = mode !== 'sim';
+  var dayPanel = document.getElementById('routeDayPanel');
+  var simPanel = document.getElementById('routeSimPanel');
+  var btnDay = document.getElementById('routeModeBtnDay');
+  var btnSim = document.getElementById('routeModeBtnSim');
+  if(dayPanel) dayPanel.style.display = isDay ? '' : 'none';
+  if(simPanel) simPanel.style.display = isDay ? 'none' : '';
+  if(btnDay) btnDay.className = isDay ? 'btn small primary' : 'btn small ghost';
+  if(btnSim) btnSim.className = isDay ? 'btn small ghost' : 'btn small primary';
+  if(isDay){
+    runDayRouteAssistant();
+  } else {
+    runRouteSimulator();
+  }
+}
+
+function shiftDayRouteAssistant(delta){
+  var inp = document.getElementById('simDayRouteDate');
+  var cur = (inp && inp.value) ? inp.value : isoDate(new Date());
+  var d = new Date(cur + 'T12:00:00');
+  if(isNaN(d.getTime())) d = new Date();
+  d.setDate(d.getDate() + delta);
+  if(inp) inp.value = isoDate(d);
+  runDayRouteAssistant();
+}
+
+function setDayRouteAssistantToday(){
+  var inp = document.getElementById('simDayRouteDate');
+  if(inp) inp.value = isoDate(new Date());
+  runDayRouteAssistant();
+}
+
+function buildDayRoutePlan(dateIso){
+  var targetDate = dateIso || isoDate(new Date());
+  var all = (typeof getEffectiveAgendaSchedules === 'function') ? getEffectiveAgendaSchedules() : (schedules || []);
+  var dayAll = (all || []).filter(function(sc){
+    var blk = (typeof isBlockSchedule === 'function') ? isBlockSchedule(sc) : (sc && (sc.pacienteId === '__BLOQUEIO__' || sc.status === 'Ausência' || sc.status === 'Férias' || sc.tipo === 'Bloqueio'));
+    return sc && sc.data === targetDate && !blk;
+  }).sort(function(a, b){
+    return String(a.hora || '').localeCompare(String(b.hora || ''));
+  });
+  var dayActive = dayAll.filter(function(sc){ return sc.status !== 'Cancelado'; });
+  var homeAddr = getHomeAddress();
+  var pairsToLoad = [];
+  var totalKm = 0;
+  var totalMin = 0;
+  var resolvedLegsCount = 0;
+  var missingAddressPatients = [];
+  var missingMap = {};
+  var rawMapStops = homeAddr ? [homeAddr] : [];
+
+  dayActive.forEach(function(sc, idx){
+    var pObj = getSchedulePatientObj(sc);
+    var dispName = getSchedulePatientDisplayName(sc);
+    var patAddr = getPatientFullAddress(pObj);
+    if(!patAddr){
+      var mKey = (pObj && pObj.id) ? pObj.id : dispName;
+      if(!missingMap[mKey]){
+        missingMap[mKey] = true;
+        missingAddressPatients.push({ patient: pObj, name: dispName });
+      }
+      return;
+    }
+    rawMapStops.push(patAddr);
+
+    if(idx === 0){
+      if(homeAddr){
+        pairsToLoad.push({ origin: homeAddr, destination: patAddr });
+        var lHome = getRouteSyncOrApprox(homeAddr, patAddr);
+        if(lHome){
+          totalKm += Number(lHome.distanceKm || 0);
+          totalMin += Number(lHome.durationMin || 0);
+          resolvedLegsCount++;
+        }
+      }
+    } else {
+      var prevSc = dayActive[idx - 1];
+      var prevAddr = getPatientFullAddress(getSchedulePatientObj(prevSc));
+      if(prevAddr){
+        pairsToLoad.push({ origin: prevAddr, destination: patAddr });
+        var lLeg = getRouteSyncOrApprox(prevAddr, patAddr);
+        if(lLeg){
+          totalKm += Number(lLeg.distanceKm || 0);
+          totalMin += Number(lLeg.durationMin || 0);
+          resolvedLegsCount++;
+        }
+      }
+    }
+  });
+
+  var mapStops = [];
+  rawMapStops.forEach(function(addr){
+    if(!addr) return;
+    if(mapStops.length === 0 || normAddrKey(mapStops[mapStops.length - 1]) !== normAddrKey(addr)){
+      mapStops.push(addr);
+    }
+  });
+  var mapsAllUrl = '';
+  if(mapStops.length >= 2){
+    var waypoints = mapStops.length > 2 ? mapStops.slice(1, -1).join('|') : '';
+    mapsAllUrl = buildGoogleMapsDirUrl(mapStops[0], mapStops[mapStops.length - 1], waypoints);
+  }
+
+  totalKm = Math.round(totalKm * 10) / 10;
+  return {
+    dateIso: targetDate,
+    dayAll: dayAll,
+    dayActive: dayActive,
+    homeAddr: homeAddr,
+    totalKm: totalKm,
+    totalMin: Math.round(totalMin),
+    resolvedLegsCount: resolvedLegsCount,
+    totalFuel: calcFuelMetrics(totalKm),
+    missingAddressPatients: missingAddressPatients,
+    mapsAllUrl: mapsAllUrl,
+    pairsToLoad: pairsToLoad
+  };
+}
+
+function runDayRouteAssistant(skipFetch){
+  var box = document.getElementById('simDayResultBox');
+  if(!box) return;
+  var inp = document.getElementById('simDayRouteDate');
+  var dateIso = (inp && inp.value) ? inp.value : (agendaSelectedDay || agendaAnchorDate || isoDate(new Date()));
+  if(inp && !inp.value) inp.value = dateIso;
+
+  var plan = buildDayRoutePlan(dateIso);
+  if(plan.dayActive.length === 0){
+    box.innerHTML =
+      '<div style="background:var(--surface);border:1px dashed var(--line-strong);border-radius:10px;padding:16px;text-align:center;">' +
+        '<div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:4px;">📅 Nenhum atendimento ativo em ' + formatDateBR(dateIso) + '</div>' +
+        '<div style="font-size:12px;color:var(--ink-soft);margin-bottom:12px;line-height:1.45;">' +
+          'Conforme os pacientes com endereço cadastrado forem agendados para este dia, o percurso completo (Endereço Base &rarr; pacientes) será exibido aqui automaticamente.' +
+        '</div>' +
+        '<button type="button" class="btn small primary" style="width:auto;" onclick="closeModal();openScheduleModal(\'\', \'' + dateIso + '\')">+ Agendar neste dia</button>' +
+      '</div>';
+    return;
+  }
+
+  var summaryHtml =
+    '<div style="padding:10px 12px;background:var(--surface);border:1px solid var(--line-strong);border-radius:10px;margin-bottom:10px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">' +
+        '<strong style="font-size:13px;color:var(--primary-deep);">🗓️ Rota de ' + formatDateBR(dateIso) + ' (' + plan.dayActive.length + ' ' + (plan.dayActive.length === 1 ? 'atendimento' : 'atendimentos') + ')</strong>' +
+        (plan.mapsAllUrl ? '<a href="' + escapeHtml(plan.mapsAllUrl) + '" target="_blank" rel="noopener" class="btn small primary" style="width:auto;padding:5px 10px;font-size:11px;text-decoration:none;">🗺️ Rota Completa no Maps</a>' : '') +
+      '</div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;font-size:11.5px;">' +
+        '<span class="badge pago">🛣️ ' + formatDistanceKm(plan.totalKm) + '</span>' +
+        '<span class="badge pendente">⏱️ ' + formatDurationFriendly(plan.totalMin) + ' em trânsito</span>' +
+        '<span class="badge" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);">⛽ ' + plan.totalFuel.liters.toFixed(2).replace('.', ',') + ' L (' + formatMoney(plan.totalFuel.cost) + ')</span>' +
+      '</div>' +
+      (plan.missingAddressPatients.length > 0
+        ? '<div style="margin-top:8px;padding:7px 9px;border-radius:7px;background:#fffbeb;border:1px solid #fcd34d;font-size:11.5px;color:#92400e;">' +
+            '<strong>📍 Falta cadastrar endereço:</strong> ' +
+            plan.missingAddressPatients.map(function(m){
+              var btn = (m.patient && m.patient.id)
+                ? ' <button type="button" class="rep-entry-btn" style="padding:1px 6px;font-size:10.5px;" onclick="closeModal();openPatientForm(\'' + m.patient.id + '\')">Cadastrar</button>'
+                : '';
+              return escapeHtml(m.name) + btn;
+            }).join(' · ') +
+          '</div>'
+        : '') +
+    '</div>';
+
+  var pairCollector = [];
+  var stepsHtml = plan.dayActive.map(function(sc, idx){
+    var legCardHtml = '';
+    if(idx === 0){
+      legCardHtml = renderDepartureFromHomeCard(sc, pairCollector);
+    } else {
+      var prevSc = plan.dayActive[idx - 1];
+      var canceledBetween = plan.dayAll.filter(function(x){
+        return x.status === 'Cancelado' && String(x.hora || '') >= String(prevSc.hora || '') && String(x.hora || '') <= String(sc.hora || '');
+      });
+      legCardHtml = renderTransitionCardBetweenSchedules(prevSc, sc, canceledBetween, pairCollector);
+    }
+    var pObj = getSchedulePatientObj(sc);
+    var dispName = getSchedulePatientDisplayName(sc);
+    var locParts = [];
+    if(pObj){
+      if(pObj.endereco) locParts.push(pObj.endereco);
+      if(pObj.bairro) locParts.push(pObj.bairro);
+    }
+    return legCardHtml +
+      '<div style="padding:8px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--line);margin-bottom:8px;font-size:12px;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+          '<div><strong>' + (idx + 1) + 'º · ' + escapeHtml(sc.hora || '--:--') + '</strong> — ' + escapeHtml(dispName) + '</div>' +
+          '<span style="font-size:10.5px;color:var(--ink-soft);">' + escapeHtml(sc.status || 'Agendado') + '</span>' +
+        '</div>' +
+        (locParts.length > 0 ? '<div style="font-size:11px;color:var(--ink-soft);margin-top:2px;">📍 ' + escapeHtml(locParts.join(' · ')) + '</div>' : '') +
+      '</div>';
+  }).join('');
+
+  box.innerHTML = summaryHtml + stepsHtml;
+
+  var toFetch = plan.pairsToLoad.concat(pairCollector);
+  if(!skipFetch && toFetch.length > 0){
+    requestRoutesCalculation(toFetch, function(){
+      if(document.getElementById('simDayResultBox')) runDayRouteAssistant(true);
+    });
+  }
 }
 
 function applyQuickSimScenario(val){
@@ -14956,7 +15195,7 @@ function applyQuickSimScenario(val){
   runRouteSimulator();
 }
 
-function runRouteSimulator(){
+function runRouteSimulator(skipFetch){
   var resBox = document.getElementById('simResultBox');
   var matBox = document.getElementById('simAllPatientsMatrixBox');
   if(!resBox || !matBox) return;
@@ -15052,9 +15291,9 @@ function runRouteSimulator(){
     '</div>';
   }
 
-  if(pairsToLoad.length > 0){
+  if(!skipFetch && pairsToLoad.length > 0){
     requestRoutesCalculation(pairsToLoad, function(){
-      if(document.getElementById('simResultBox')) runRouteSimulator();
+      if(document.getElementById('simResultBox')) runRouteSimulator(true);
     });
   }
 }

@@ -218,8 +218,8 @@ describe('Calendário da Aba Agenda — Mês/Semana/Dia e Início da Semana', ()
     assert.equal(elements.agendaKpiTotal.textContent, 5);
     assert.ok(elements.agendaCalendarGrid.innerHTML.includes('cal-grid'));
     assert.ok(elements.agendaCalendarGrid.innerHTML.indexOf('>Seg<') < elements.agendaCalendarGrid.innerHTML.indexOf('>Dom<'));
-    assert.ok(elements.agendaDayList.innerHTML.includes('04/11/2026'));
-    assert.ok(elements.agendaDayList.innerHTML.includes('25/11/2026'));
+    assert.ok(!elements.agendaDayList.innerHTML.includes('sched-card'));
+    assert.ok(!elements.agendaDayList.innerHTML.includes('04/11/2026'));
 
     ctx.agendaAnchorDate = '2026-11-10';
     ctx.setAgendaViewMode('week');
@@ -227,13 +227,11 @@ describe('Calendário da Aba Agenda — Mês/Semana/Dia e Início da Semana', ()
     assert.ok(elements.agendaCalendarGrid.innerHTML.includes('cal-week-grid'));
     assert.ok(elements.agendaCalendarGrid.innerHTML.includes('cal-week-group'));
     assert.ok(elements.agendaCalendarGrid.innerHTML.includes('cal-week-free'));
-    assert.ok(elements.agendaDayList.innerHTML.includes('10/11/2026'));
-    assert.ok(elements.agendaDayList.innerHTML.includes('12/11/2026'));
-    assert.ok(!elements.agendaDayList.innerHTML.includes('04/11/2026'));
-    assert.ok(!elements.agendaDayList.innerHTML.includes('25/11/2026'));
+    assert.ok(!elements.agendaDayList.innerHTML.includes('sched-card'));
+    assert.ok(!elements.agendaDayList.innerHTML.includes('10/11/2026'));
 
-    ctx.agendaAnchorDate = '2026-11-10';
-    ctx.setAgendaViewMode('day');
+    ctx.selectAgendaDay('2026-11-10');
+    assert.equal(ctx.getAgendaViewMode(), 'day');
     assert.equal(elements.agendaKpiTotal.textContent, 2);
     assert.ok(elements.agendaCalendarGrid.innerHTML.includes('cal-day-strip'));
     assert.ok(elements.agendaDayList.innerHTML.includes('10/11/2026'));
@@ -350,5 +348,76 @@ describe('Calendário da Aba Agenda — Mês/Semana/Dia e Início da Semana', ()
     assert.ok(!elements.agendaBirthdayBanner.innerHTML.includes('evo-pending-notif-card'));
     assert.equal(tabBadge.classList.contains('hidden'), true);
     assert.equal(tabBadge.textContent, '');
+  });
+
+  it('oculta rotas no Mensal/Semanal, exibe rotas no Diário e monta Rota do Dia no Assistente de Rotas', () => {
+    const { ctx, elements } = buildCalendarSandbox();
+    ctx.updateGCalBannerUI = () => {};
+    ctx.updateCheckinTabVisibility = () => {};
+    ctx.verificarConexaoGCalSilenciosa = () => {};
+    ctx.populateAgendaFilters = () => {};
+    ctx.renderAgendaBirthdayNotification = () => {};
+    ctx.reconcileSchedulesWithEntries = () => {};
+    ctx.rebuildFinancialDupIndex = () => {};
+    ctx.requestRoutesCalculation = () => {};
+    ctx.isFinancialsHidden = () => false;
+    ctx.getHomeAddress = () => 'Rua Visconde de Inhaúma 500, Ribeirão Preto, SP';
+
+    ctx.patients = [
+      { id: 'p1', nome: 'Vinícius Rocha', endereco: 'Rua Maria Cândida 150', bairro: 'Jardim Zara', valorPadrao: 150 },
+      { id: 'p2', nome: 'Laura Mendes', endereco: '', bairro: '', valorPadrao: 140 }
+    ];
+    ctx.entries = [];
+    ctx.schedules = [
+      { id: 's1', pacienteId: 'p1', pacienteNome: 'Vinícius Rocha', data: '2026-11-10', hora: '07:00', status: 'Agendado', valor: 150 },
+      { id: 's2', pacienteId: 'p2', pacienteNome: 'Laura Mendes', data: '2026-11-10', hora: '08:30', status: 'Agendado', valor: 140 }
+    ];
+
+    ctx.agendaMonth = new Date(2026, 10, 1);
+    ctx.agendaAnchorDate = '2026-11-10';
+    ctx.setAgendaViewMode('month');
+    assert.ok(!elements.agendaDayList.innerHTML.includes('route-connector'));
+    assert.ok(!elements.agendaDayList.innerHTML.includes('sched-card'));
+
+    ctx.setAgendaViewMode('week');
+    assert.ok(!elements.agendaDayList.innerHTML.includes('route-connector'));
+    assert.ok(!elements.agendaDayList.innerHTML.includes('sched-card'));
+
+    ctx.selectAgendaDay('2026-11-10');
+    assert.equal(ctx.getAgendaViewMode(), 'day');
+    assert.ok(elements.agendaDayList.innerHTML.includes('route-connector'));
+    assert.ok(elements.agendaDayList.innerHTML.includes('sched-card'));
+
+    let capturedModal = '';
+    ctx.openModal = (h) => { capturedModal = h; };
+    const makeSimpleEl = (id, val = '') => {
+      elements[id] = { id, value: val, textContent: '', innerHTML: '', className: '', style: {} };
+      return elements[id];
+    };
+    makeSimpleEl('routeModeBtnDay');
+    makeSimpleEl('routeModeBtnSim');
+    makeSimpleEl('routeDayPanel');
+    makeSimpleEl('routeSimPanel');
+    makeSimpleEl('simDayRouteDate', '2026-11-10');
+    const dayBox = makeSimpleEl('simDayResultBox');
+
+    ctx.openRouteSimulatorModal('', 'day', '2026-11-10');
+    assert.ok(capturedModal.includes('routeModeBtnDay'));
+    assert.ok(capturedModal.includes('simDayRouteDate'));
+    assert.equal(dayBox.innerHTML.includes('Laura Mendes'), true);
+    assert.equal(dayBox.innerHTML.includes('Falta cadastrar endereço'), true);
+
+    const planBefore = ctx.buildDayRoutePlan('2026-11-10');
+    assert.equal(planBefore.dayActive.length, 2);
+    assert.equal(planBefore.missingAddressPatients.length, 1);
+    assert.ok(planBefore.mapsAllUrl.includes('google.com/maps/dir'));
+
+    ctx.patients[1].endereco = 'Av. Independência 2000';
+    ctx.patients[1].bairro = 'Alto da Boa Vista';
+    ctx.runDayRouteAssistant(true);
+    const planAfter = ctx.buildDayRoutePlan('2026-11-10');
+    assert.equal(planAfter.missingAddressPatients.length, 0);
+    assert.ok(dayBox.innerHTML.includes('Rota Completa no Maps'));
+    assert.ok(!dayBox.innerHTML.includes('Falta cadastrar endereço'));
   });
 });
