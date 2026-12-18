@@ -5941,9 +5941,9 @@ function openPatientForm(patientId){
       '<label style="margin-top:8px;display:block;">Objetivos terapêuticos</label>' +
       '<textarea id="pFormObjetivos" placeholder="Metas de curto e longo prazo (ex: ganho de amplitude, treino de marcha, prevenção de quedas)...">'+escapeHtml(p?p.objetivos:'')+'</textarea>' +
 
-      '<div class="btn-row">' +
+      '<div class="btn-row" style="flex-wrap:wrap;">' +
         (isEdit && p.arquivado === 'Sim' ? '<button class="btn danger small" onclick="deletePatient(\''+p.id+'\')">Excluir Definitivamente</button>' : '') +
-        (isEdit ? '<button class="btn ghost small" type="button" onclick="exportPatientFichaPDF(\''+p.id+'\')" title="Exportar Ficha Cadastral e Prontuário CREFITO-3 em PDF">📄 Exportar Ficha (PDF)</button>' : '') +
+        (isEdit ? '<div style="display:flex;gap:8px;width:100%;flex-wrap:wrap;"><button class="btn ghost small" style="flex:1;min-width:155px;" type="button" onclick="exportPatientFichaPDF(\''+p.id+'\')" title="Exportar Ficha Cadastral e Prontuário CREFITO-3 em PDF">📄 Exportar Ficha (PDF)</button><button class="btn ghost small" style="flex:1;min-width:165px;" type="button" onclick="runWithPdfPreviewEditor(function(){exportPatientFichaPDF(\''+p.id+'\');})" title="Pré-visualizar e editar Ficha antes de gerar o PDF">👁️ Pré-visualizar e editar</button></div>' : '') +
         '<button class="btn ghost" style="flex:1;" onclick="closeModal()">Cancelar</button>' +
         '<button class="btn primary" id="savePatientFormBtn" style="flex:2;" onclick="submitPatientForm(\''+(p?p.id:'')+'\')">Salvar Paciente</button>' +
       '</div>' +
@@ -6558,8 +6558,9 @@ function openPatientFinancial(patientId, keepFilters){
       '<div class="rep-section-title">Sessões do Período (Realizadas & Previstas)</div>' +
       '<div id="pFinSessionsList" style="max-height:240px;overflow-y:auto;border:1px solid var(--line);border-radius:var(--radius-sm);padding:8px;background:var(--surface);"></div>' +
 
-      '<div class="btn-row">' +
-        '<button class="btn accent" style="flex:1;" onclick="generatePatientStatementPDF(\''+p.id+'\')">&#128196; Gerar Extrato (PDF)</button>' +
+      '<div class="btn-row" style="flex-wrap:wrap;">' +
+        '<button class="btn accent" style="flex:1;min-width:165px;" onclick="generatePatientStatementPDF(\''+p.id+'\')">&#128196; Gerar Extrato (PDF)</button>' +
+        '<button class="btn ghost" style="flex:1;min-width:175px;" onclick="runWithPdfPreviewEditor(function(){generatePatientStatementPDF(\''+p.id+'\');})">&#128065;&#65039; Pré-visualizar e editar</button>' +
         '<button class="btn ghost" onclick="closeModal()">Fechar</button>' +
       '</div>' +
     '</div>' +
@@ -6963,8 +6964,9 @@ function renderEvolutionsTab(){
       (ev.estadoClinico ? '<div class="evo-section-block"><div class="evo-section-title">Estado Clínico Geral</div><div class="evo-section-text">'+escapeHtml(ev.estadoClinico)+'</div></div>' : '') +
       (ev.condutas ? '<div class="evo-section-block"><div class="evo-section-title">Condutas Fisioterapêuticas</div><div class="evo-section-text">'+escapeHtml(ev.condutas)+'</div></div>' : '') +
       (ev.observacoes ? '<div class="evo-section-block"><div class="evo-section-title">Observações</div><div class="evo-section-text">'+escapeHtml(ev.observacoes)+'</div></div>' : '') +
-      '<div class="evo-card-actions">' +
+      '<div class="evo-card-actions" style="flex-wrap:wrap;">' +
         '<button onclick="generateSingleEvolutionPDF(\''+ev.id+'\')">&#128196; PDF</button>' +
+        '<button onclick="runWithPdfPreviewEditor(function(){generateSingleEvolutionPDF(\''+ev.id+'\');})">&#128065;&#65039; Pré-visualizar e editar</button>' +
         '<button onclick="openEditEvolution(\''+ev.id+'\')">&#9998; Editar</button>' +
         '<button class="del" onclick="deleteEvolution(\''+ev.id+'\')">&#10005; Excluir</button>' +
       '</div>' +
@@ -7911,9 +7913,10 @@ function openPatientEvolutions(patientId){
 
       '<div style="max-height:300px;overflow-y:auto;border:1px solid var(--line);border-radius:var(--radius-sm);padding:8px;background:var(--bg);">' + evosHtml + '</div>' +
 
-      '<div class="btn-row" style="margin-top:14px;">' +
+      '<div class="btn-row" style="margin-top:14px;flex-wrap:wrap;">' +
         (pEvos.length > 0
-          ? '<button class="btn accent small" id="btnExportSelectedEvos" style="flex:1;" onclick="exportSelectedPatientEvolutionsPDF(\''+patientId+'\')">&#128196; Exportar PDF ('+pEvos.length+')</button>'
+          ? '<button class="btn accent small" id="btnExportSelectedEvos" style="flex:1;min-width:140px;" onclick="exportSelectedPatientEvolutionsPDF(\''+patientId+'\')">&#128196; Exportar PDF ('+pEvos.length+')</button>' +
+            '<button class="btn ghost small" style="flex:1;min-width:165px;" onclick="runWithPdfPreviewEditor(function(){exportSelectedPatientEvolutionsPDF(\''+patientId+'\');})">&#128065;&#65039; Pré-visualizar e editar</button>'
           : '') +
         '<button class="btn ghost small" style="'+(pEvos.length === 0 ? 'width:100%;' : '')+'" onclick="closeModal()">Fechar</button>' +
       '</div>' +
@@ -8338,10 +8341,13 @@ function openExportEvolutionsBatchModal(){
 
       '<div class="patient-chk-list">' + rowsHtml + '</div>' +
 
-      '<div class="btn-row">' +
+      '<div class="btn-row" style="flex-wrap:wrap;">' +
         '<button type="button" class="btn ghost" onclick="closeModal()">Cancelar</button>' +
-        '<button type="button" class="btn accent" style="flex:1;" onclick="submitExportEvolutionsBatchPDF()">' +
+        '<button type="button" class="btn accent" style="flex:1;min-width:145px;" onclick="submitExportEvolutionsBatchPDF()">' +
           '&#128196; Gerar PDF (<span id="evoBatchTotalCount">0</span>)' +
+        '</button>' +
+        '<button type="button" class="btn ghost" style="flex:1;min-width:170px;" onclick="runWithPdfPreviewEditor(function(){submitExportEvolutionsBatchPDF();})">' +
+          '&#128065;&#65039; Pré-visualizar e editar' +
         '</button>' +
       '</div>' +
     '</div>' +
@@ -8676,7 +8682,10 @@ function renderList(){
         '<div class="pill-action-stack" style="border-top:1px dashed var(--line);padding-top:10px;margin-top:8px;">' +
           (!pago && !isDup ? '<button class="btn-pill primary-green" onclick="openPaymentModal(\''+e.id+'\')">💰 Registrar pagamento</button>' : '') +
           dupBtn +
-          '<button class="btn-pill outline" onclick="generateReceipt(\''+e.id+'\')">📄 Recibo</button>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;width:100%;">' +
+            '<button style="flex:1;min-width:110px;width:auto;" class="btn-pill outline" onclick="generateReceipt(\''+e.id+'\')">📄 Recibo</button>' +
+            '<button style="flex:1;min-width:165px;width:auto;" class="btn-pill outline" onclick="runWithPdfPreviewEditor(function(){generateReceipt(\''+e.id+'\');})">👁️ Pré-visualizar e editar</button>' +
+          '</div>' +
           '<button class="btn-pill outline" onclick="openEditEntry(\''+e.id+'\')">✎ Editar</button>' +
           '<button class="btn-pill danger-solid" onclick="deleteEntry(\''+e.id+'\')">🗑 Excluir</button>' +
         '</div>' +
@@ -10198,9 +10207,10 @@ function openMonthlyReceipt(){
 
       '<div class="patient-chk-list">' + rowsHtml + '</div>' +
 
-      '<div class="btn-row">' +
+      '<div class="btn-row" style="flex-wrap:wrap;">' +
         '<button class="btn ghost" onclick="closeModal()">Cancelar</button>' +
-        '<button class="btn accent" style="flex:1;" onclick="submitMonthlyReceipt()">&#128196; Gerar Comprovante(s)</button>' +
+        '<button class="btn accent" style="flex:1;min-width:165px;" onclick="submitMonthlyReceipt()">&#128196; Gerar Comprovante(s)</button>' +
+        '<button class="btn ghost" style="flex:1;min-width:175px;" onclick="runWithPdfPreviewEditor(function(){submitMonthlyReceipt();})">&#128065;&#65039; Pré-visualizar e editar</button>' +
       '</div>' +
     '</div>' +
   '</div>';
@@ -10449,9 +10459,13 @@ function openReports(keepState){
       '</div>' +
 
       '<div id="repBody"></div>' +
-      '<div class="btn-row">' +
-        '<button class="btn accent" style="flex:1;" onclick="exportFinancialReportPDF(\'period\')">&#128196; Relatório Completo (PDF)</button>' +
-        '<button class="btn ghost" style="flex:1;" onclick="exportFinancialReportPDF(\'annual\')">&#128197; Consolidado Anual (PDF)</button>' +
+      '<div class="btn-row" style="flex-wrap:wrap;">' +
+        '<button class="btn accent" style="flex:1;min-width:175px;" onclick="exportFinancialReportPDF(\'period\')">&#128196; Relatório Completo (PDF)</button>' +
+        '<button class="btn ghost" style="flex:1;min-width:165px;" onclick="runWithPdfPreviewEditor(function(){exportFinancialReportPDF(\'period\');})">&#128065;&#65039; Pré-visualizar e editar</button>' +
+      '</div>' +
+      '<div class="btn-row" style="margin-top:8px;flex-wrap:wrap;">' +
+        '<button class="btn ghost" style="flex:1;min-width:175px;" onclick="exportFinancialReportPDF(\'annual\')">&#128197; Consolidado Anual (PDF)</button>' +
+        '<button class="btn ghost" style="flex:1;min-width:165px;" onclick="runWithPdfPreviewEditor(function(){exportFinancialReportPDF(\'annual\');})">&#128065;&#65039; Pré-visualizar e editar</button>' +
       '</div>' +
       '<div class="btn-row" style="margin-top:8px;">' +
         '<button class="btn ghost" onclick="closeModal()">Fechar</button>' +
@@ -11357,8 +11371,20 @@ function marcaDaguaOutono(doc, pageW, pageH){
 }
 
 var _activePdfEditorSession = null;
+var _pdfNextSaveOpensEditor = false;
+
+function runWithPdfPreviewEditor(fn){
+  _pdfNextSaveOpensEditor = true;
+  try {
+    return fn();
+  } finally {
+    _pdfNextSaveOpensEditor = false;
+  }
+}
 
 function createAppPdfDoc(initOptions){
+  var openPreviewOnSave = !!_pdfNextSaveOpensEditor;
+  _pdfNextSaveOpensEditor = false;
   var Ctor = (typeof window !== 'undefined' && window.jspdf && window.jspdf.jsPDF)
     ? window.jspdf.jsPDF
     : ((typeof jspdf !== 'undefined' && jspdf.jsPDF) ? jspdf.jsPDF : null);
@@ -11560,7 +11586,11 @@ function createAppPdfDoc(initOptions){
         && (typeof document !== 'undefined')
         && document.body
         && (typeof document.createElement === 'function');
-      if(!canOpenUi || proxyDoc._bypassEditor){
+      if(!canOpenUi || !openPreviewOnSave || proxyDoc._bypassEditor){
+        var directDoc = (typeof compilePdfEditorSessionToJsPdf === 'function')
+          ? compilePdfEditorSessionToJsPdf(session, Ctor)
+          : null;
+        if(directDoc) return directDoc.save(session.defaultFileName);
         if(rawDoc) return rawDoc.save(session.defaultFileName);
         return;
       }
@@ -14899,7 +14929,10 @@ function renderAgendaTab(){
       actionsHtml = '<div class="sched-actions">' +
         '<button class="btn small accent" style="padding:6px 11px;" onclick="openNewEvolution(\''+evoPatId+'\', \''+(sc.data||'')+'\', \''+(sc.hora||'')+'\')" title="Lançar evolução clínica deste atendimento">🩺 Evolução</button>' +
         '<button class="btn small ghost" style="padding:6px 10px;" onclick="openEditEntry(\''+sc._entryId+'\')">✎ Editar</button>' +
-        '<button class="btn small ghost" style="padding:6px 10px;" onclick="generateReceipt(\''+sc._entryId+'\')">📄 Recibo</button>' +
+        '<div style="display:flex;gap:6px;width:100%;flex-wrap:wrap;">' +
+          '<button class="btn small ghost" style="flex:1;min-width:110px;padding:6px 10px;" onclick="generateReceipt(\''+sc._entryId+'\')">📄 Recibo</button>' +
+          '<button class="btn small ghost" style="flex:1;min-width:165px;padding:6px 10px;" onclick="runWithPdfPreviewEditor(function(){generateReceipt(\''+sc._entryId+'\');})">👁️ Pré-visualizar e editar</button>' +
+        '</div>' +
         '<button class="btn small danger" style="padding:6px 10px;" onclick="deleteEntry(\''+sc._entryId+'\')">🗑 Excluir</button>' +
       '</div>';
     } else if(st === 'Agendado'){

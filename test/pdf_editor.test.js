@@ -125,20 +125,58 @@ describe('Editor Universal e Pré-visualização de PDFs', () => {
     assert.ok(wrappedCalls.length >= 7);
   });
 
-  it('intercepta doc.save, permite editar/ocultar blocos, desativar carimbo, adicionar nota e baixar PDF editado', () => {
-    const { ctx, elements, savedPdfs, FakeJsPDF } = buildPdfSandbox();
+  it('todos os locais de geração de PDF possuem botão adjacente Pré-visualizar e editar', () => {
+    const previewCalls = [
+      'runWithPdfPreviewEditor(function(){exportPatientFichaPDF(',
+      'runWithPdfPreviewEditor(function(){generatePatientStatementPDF(',
+      'runWithPdfPreviewEditor(function(){generateSingleEvolutionPDF(',
+      'runWithPdfPreviewEditor(function(){exportSelectedPatientEvolutionsPDF(',
+      'runWithPdfPreviewEditor(function(){submitExportEvolutionsBatchPDF();})',
+      'runWithPdfPreviewEditor(function(){generateReceipt(',
+      'runWithPdfPreviewEditor(function(){submitMonthlyReceipt();})',
+      "runWithPdfPreviewEditor(function(){exportFinancialReportPDF(\\'period\\');})",
+      "runWithPdfPreviewEditor(function(){exportFinancialReportPDF(\\'annual\\');})",
+      "sc._entryId"
+    ];
+    for (const callSig of previewCalls) {
+      assert.ok(htmlSource.includes(callSig), `Esperado botão de pré-visualização para ${callSig}`);
+    }
+    const labelMatches = htmlSource.match(/Pré-visualizar e editar/g) || [];
+    assert.ok(labelMatches.length >= previewCalls.length);
+  });
+
+  it('salva diretamente quando chamado sem runWithPdfPreviewEditor', () => {
+    const { ctx, elements, savedPdfs } = buildPdfSandbox();
     const doc = ctx.createAppPdfDoc();
     doc.setFillColor(181, 84, 46);
     doc.rect(0, 0, 210, 30, 'F');
     doc.setFontSize(14);
-    doc.text('Recibo Original', 15, 42);
-    doc.setFontSize(10);
-    const lines = doc.splitTextToSize('Linha longa original', 170);
-    doc.text(lines, 15, 60);
-    doc.text('CPF: 123.456.789-00', 15, 72);
-    ctx.drawStamp(doc, 175, 250);
+    doc.text('PDF Direto', 15, 42);
+    doc.save('direto.pdf');
 
-    doc.save('recibo_maria.pdf');
+    assert.equal(savedPdfs.length, 1);
+    assert.equal(savedPdfs[0].name, 'direto.pdf');
+    assert.equal(elements.pdfEditorOverlay, undefined);
+    const textCalls = savedPdfs[0].calls.filter((c) => c.m === 'text').map((c) => c.txt);
+    assert.ok(textCalls.includes('PDF Direto'));
+  });
+
+  it('abre editor via runWithPdfPreviewEditor, permite editar/ocultar blocos, desativar carimbo, adicionar nota e baixar PDF editado', () => {
+    const { ctx, elements, savedPdfs, FakeJsPDF } = buildPdfSandbox();
+    ctx.runWithPdfPreviewEditor(() => {
+      const doc = ctx.createAppPdfDoc();
+      doc.setFillColor(181, 84, 46);
+      doc.rect(0, 0, 210, 30, 'F');
+      doc.setFontSize(14);
+      doc.text('Recibo Original', 15, 42);
+      doc.setFontSize(10);
+      const lines = doc.splitTextToSize('Linha longa original', 170);
+      doc.text(lines, 15, 60);
+      doc.text('CPF: 123.456.789-00', 15, 72);
+      ctx.drawStamp(doc, 175, 250);
+      doc.save('recibo_maria.pdf');
+    });
+
     assert.equal(savedPdfs.length, 0);
     assert.ok(elements.pdfEditorOverlay);
     assert.equal(elements.pdfEdFileName.value, 'recibo_maria.pdf');
