@@ -136,6 +136,9 @@ describe('Calendário da Aba Agenda — Mês/Semana/Dia e Início da Semana', ()
     ]) {
       assert.ok(htmlSource.includes(marker), `Esperado encontrar ${marker} em atendimentos.html`);
     }
+    assert.ok(htmlSource.includes('>Folgas<'));
+    assert.ok(htmlSource.includes('Férias / Folgas'));
+    assert.ok(!htmlSource.includes('>Ausências<'));
   });
 
   it('inicia a semana na segunda-feira (1) por padrão e permite domingo (0) ou dia personalizado', () => {

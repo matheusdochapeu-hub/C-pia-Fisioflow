@@ -2638,9 +2638,9 @@
           <span class="n" id="agendaKpiDone" style="color:var(--success);">0</span>
           <span class="t">Realizados</span>
         </div>
-        <div class="agenda-kpi-card" id="agendaKpiCardVacation" onclick="setAgendaStatusFilter('Ausência')" title="Filtrar dias de férias e ausências">
+        <div class="agenda-kpi-card" id="agendaKpiCardVacation" onclick="setAgendaStatusFilter('Ausência')" title="Filtrar dias de férias e folgas">
           <span class="n" id="agendaKpiVacation" style="color:#b45309;">0</span>
-          <span class="t">Ausências</span>
+          <span class="t">Folgas</span>
         </div>
       </div>
 
@@ -2648,8 +2648,8 @@
         <button class="btn primary agenda-btn-equal" onclick="openScheduleModal()">
           &#128197; + Agendar
         </button>
-        <button class="btn ghost agenda-btn-equal" style="border-color:#f59e0b;color:#b45309;background:#fffbeb;" onclick="openVacationModal()" title="Registrar período de férias, folga ou ausência do trabalho">
-          &#127958;&#65039; Férias / Ausência
+        <button class="btn ghost agenda-btn-equal" style="border-color:#f59e0b;color:#b45309;background:#fffbeb;" onclick="openVacationModal()" title="Registrar período de férias ou folgas do trabalho">
+          &#127958;&#65039; Férias / Folgas
         </button>
         <button class="btn ghost agenda-btn-equal" style="border-color:var(--line-strong);color:var(--primary-deep);" onclick="openRouteSimulatorModal()" title="Simulador de rotas e cálculo de tempo/km entre atendimentos">
           &#128663; Rotas &amp; Distâncias
@@ -2692,7 +2692,7 @@
           <option value="">Todos status</option>
           <option value="Agendado">Agendados (Previstos)</option>
           <option value="Realizado">Realizados</option>
-          <option value="Ausência">🏖️ Férias / Ausências</option>
+          <option value="Ausência">🏖️ Férias / Folgass</option>
           <option value="Cancelado">Cancelados</option>
         </select>
         <div style="display:flex;gap:6px;align-items:center;margin-left:auto;flex-wrap:wrap;">
@@ -3082,7 +3082,7 @@ function normName(s){
     .replace(/[\u0300-\u036f]/g, '');
 }
 
-var NON_PATIENT_NAMES = ['agachamento', 'flexao', 'prancha', 'exercicio', 'rotina', 'alongamento', '__bloqueio__', 'bloqueio', 'ausencia', 'ferias'];
+var NON_PATIENT_NAMES = ['agachamento', 'flexao', 'prancha', 'exercicio', 'rotina', 'alongamento', '__bloqueio__', 'bloqueio', 'ausencia', 'folga', 'folgas', 'ferias'];
 
 function isInvalidPatientName(name){
   if(!name) return true;
@@ -10670,7 +10670,7 @@ function renderReportBody(){
     ? '<div style="margin:12px 0 14px;padding:12px 14px;background:#fffbeb;border:1px solid #fde68a;border-radius:var(--radius-sm);display:flex;align-items:flex-start;gap:10px;">' +
         '<span style="font-size:22px;line-height:1;">🏖️</span>' +
         '<div style="font-size:12px;color:#92400e;line-height:1.45;">' +
-          '<strong>Período com Férias ou Ausência Registrada:</strong> Foram registrados <b>' + nDiasAusencia + (nDiasAusencia === 1 ? ' dia de pausa' : ' dias de pausa') + '</b> no trabalho ' +
+          '<strong>Período com Férias ou Folgas Registradas:</strong> Foram registrados <b>' + nDiasAusencia + (nDiasAusencia === 1 ? ' dia de pausa' : ' dias de pausa') + '</b> no trabalho ' +
           (repMonthFilter !== 'all' ? 'no mês de ' + mesesLongos[parseInt(repMonthFilter,10)] : 'no ano de ' + reportYear) + '.' +
           ' Esse período de recesso explica a redução natural no número de sessões e faturamento.' +
         '</div>' +
@@ -10728,7 +10728,7 @@ function renderReportBody(){
             '<div class="bar-sub-pen" style="height:'+hPen+'%;" title="A Receber (Feito): '+formatMoney(mData.pen)+'"></div>' +
           '</div>' +
         '</div>' +
-        '<div class="bar-lbl">'+meses[i]+(vacByMonth[i] ? ' <span title="'+vacByMonth[i]+' dia(s) de férias/ausência" style="font-size:10px;">🏖️</span>' : '')+'</div>' +
+        '<div class="bar-lbl">'+meses[i]+(vacByMonth[i] ? ' <span title="'+vacByMonth[i]+' dia(s) de férias/folgas" style="font-size:10px;">🏖️</span>' : '')+'</div>' +
       '</div>';
     }
     barsHtml += '</div>' +
@@ -10975,7 +10975,7 @@ function renderWorkCalendar(){
     var border = isSelected ? '1px solid var(--primary-deep)' : (dayVac && !work ? '1px dashed #f59e0b' : (hasSched && !work ? '1px dashed var(--accent)' : (hasBday && !work && !hasSched ? '1px solid #f472b6' : (isToday ? '1px solid var(--primary)' : '1px solid var(--line)'))));
     var cursor = interactive ? 'cursor:pointer;' : '';
     var tipParts = [];
-    if(dayVac) tipParts.push(dayVac.pacienteNome || 'Ausência');
+    if(dayVac) tipParts.push(dayVac.pacienteNome || 'Folga');
     if(hasBday) tipParts.push('🎂 Aniversário: ' + dayBdays.map(function(bp){ return getPatientDisplayName(bp); }).join(', '));
     if(work || hasSched) tipParts.push('Ver sessões deste dia');
     var clickAttr = interactive ? ' onclick="toggleCalDay(\''+dayIso+'\')" title="'+escapeHtml(tipParts.join(' · ') || 'Ver detalhes')+'"' : '';
@@ -11044,7 +11044,7 @@ function renderWorkCalendar(){
 
   var vacDayBanner = selVac
     ? '<div style="margin-bottom:8px;padding:8px 12px;background:#fffbeb;border:1px solid #fde68a;border-radius:var(--radius-xs);font-size:12px;color:#92400e;">' +
-        '🏖️ <strong>' + escapeHtml(selVac.pacienteNome || 'Férias / Ausência') + '</strong>' +
+        '🏖️ <strong>' + escapeHtml(selVac.pacienteNome || 'Férias / Folgas') + '</strong>' +
         (selVac.observacao ? ' · ' + escapeHtml(selVac.observacao) : '') +
       '</div>'
     : '';
@@ -11241,7 +11241,7 @@ function exportFinancialReportPDF(mode){
   row2('Média por mês ativo', formatMoney(mediaMensal));
   row2('Previsto (agenda)', formatMoney(previstoTotal) + '  (' + scheds.length + ' sessões)');
   row2('Ganho possível (real + previsto)', formatMoney(total + previstoTotal), true);
-  row2('Férias / ausências', nDiasAusencia + (nDiasAusencia === 1 ? ' dia' : ' dias'));
+  row2('Férias / folgas', nDiasAusencia + (nDiasAusencia === 1 ? ' dia' : ' dias'));
   yPos += 2;
 
   if(monthIdx === null){
@@ -12309,17 +12309,17 @@ function buildGCalApiPayload(sc){
   var isBlock = sc.pacienteId === '__BLOQUEIO__' || sc.status === 'Ausência' || sc.status === 'Férias' || sc.tipo === 'Bloqueio';
   var hora = (!sc.hora || sc.hora === 'Dia Inteiro' || sc.duracaoMin >= 720) ? '08:00' : sc.hora;
   var dur = isBlock ? (sc.duracaoMin || 720) : (parseInt(sc.duracaoMin, 10) || 50);
-  var dispName = isBlock ? (sc.pacienteNome || 'Ausência / Férias') : getSchedulePatientDisplayName(sc);
+  var dispName = isBlock ? (sc.pacienteNome || 'Folga / Férias') : getSchedulePatientDisplayName(sc);
   var pObj = isBlock ? null : getSchedulePatientObj(sc);
 
-  var summary = isBlock ? ('🏖️ ' + (sc.pacienteNome || 'Ausência')) : dispName;
+  var summary = isBlock ? ('🏖️ ' + (sc.pacienteNome || 'Folga')) : dispName;
   var pKey = String(sc.pacienteId || sc.pacienteNome || 'default').toLowerCase().trim();
   var pHash = 0;
   for(var ki = 0; ki < pKey.length; ki++){ pHash = ((pHash << 5) - pHash) + pKey.charCodeAt(ki); pHash |= 0; }
   var colorId = String((Math.abs(pHash) % 11) + 1);
   var descLines = [];
   if(isBlock){
-    descLines.push('Bloqueio de Horário / Ausência');
+    descLines.push('Bloqueio de Horário / Folga');
     if(sc.observacao) descLines.push('Motivo: ' + sc.observacao);
   } else {
     descLines.push('Paciente: ' + dispName);
@@ -14826,7 +14826,7 @@ function renderAgendaTab(){
         '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
           '<div>' +
             '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
-              '<span class="badge" style="background:#fef3c7;color:#92400e;font-weight:700;">🏖️ ' + escapeHtml(sc.pacienteNome || 'Ausência / Férias') + '</span>' +
+              '<span class="badge" style="background:#fef3c7;color:#92400e;font-weight:700;">🏖️ ' + escapeHtml(sc.pacienteNome || 'Folga / Férias') + '</span>' +
               syncBadge +
             '</div>' +
             '<div style="margin-top:4px;font-size:14px;font-weight:700;color:#78350f;">' +
@@ -14836,7 +14836,7 @@ function renderAgendaTab(){
           '</div>' +
           '<div style="display:flex;gap:6px;flex-shrink:0;margin-top:4px;">' +
             '<button class="btn small ghost" style="padding:5px 10px;font-size:11px;" onclick="openScheduleInGCalUrl(\'' + sc.id + '\')" title="Ver ou sincronizar no Google Agenda">📅 Google Agenda</button>' +
-            '<button class="btn small danger" style="padding:5px 10px;font-size:11px;" onclick="deleteVacationSchedule(\'' + sc.id + '\')" title="Remover este bloqueio da agenda">&#10005; Excluir Ausência</button>' +
+            '<button class="btn small danger" style="padding:5px 10px;font-size:11px;" onclick="deleteVacationSchedule(\'' + sc.id + '\')" title="Remover este bloqueio da agenda">&#10005; Excluir Folga</button>' +
           '</div>' +
         '</div>' +
       '</div>';
@@ -15016,13 +15016,13 @@ function renderAgendaCalendar(year, month, monthSchedules){
     }
 
     var tipTxt = formatDateBR(dIso);
-    if(hasVac) tipTxt += ' · ' + (hasVac.pacienteNome || 'Ausência');
+    if(hasVac) tipTxt += ' · ' + (hasVac.pacienteNome || 'Folga');
     if(hasBday) tipTxt += ' · 🎂 Aniversário: ' + dayBdays.map(function(bp){ return getPatientDisplayName(bp); }).join(', ');
     if(cnt) tipTxt += ' (' + cnt + ' agendado(s))';
 
     var dotsHtml = '<div class="cal-day-dots">';
     if(hasVac){
-      dotsHtml += '<span style="font-size:9.5px;line-height:1;" title="' + escapeHtml(hasVac.pacienteNome || 'Ausência') + '">🏖️</span>';
+      dotsHtml += '<span style="font-size:9.5px;line-height:1;" title="' + escapeHtml(hasVac.pacienteNome || 'Folga') + '">🏖️</span>';
     }
     if(hasBday){
       dotsHtml += '<span style="font-size:9.5px;line-height:1;" title="' + escapeHtml('🎂 ' + dayBdays.map(function(bp){ return getPatientDisplayName(bp); }).join(', ')) + '">🎂</span>';
@@ -15105,7 +15105,7 @@ function renderAgendaWeekCalendar(weekRange, weekSchedules){
       (dayBdays.length > 0 ? ' 🎂' : '');
     var tipParts = [formatDateBR(dIso)];
     if(dayItems.length > 0) tipParts.push(dayItems.length + ' atendimento(s)');
-    if(dayVacs.length > 0) tipParts.push(dayVacs[0].pacienteNome || 'Ausência');
+    if(dayVacs.length > 0) tipParts.push(dayVacs[0].pacienteNome || 'Folga');
     if(dayBdays.length > 0) tipParts.push('🎂 ' + dayBdays.map(function(bp){ return getPatientDisplayName(bp); }).join(', '));
 
     html += '<div class="cal-week-col">';
@@ -15116,8 +15116,8 @@ function renderAgendaWeekCalendar(weekRange, weekSchedules){
     '</div>';
 
     dayVacs.forEach(function(v){
-      html += '<div class="cal-week-slot vacation" onclick="focusAgendaDayFromCalendar(\'' + dIso + '\')" title="' + escapeHtml(v.pacienteNome || 'Férias / Ausência') + '">' +
-        '🏖️ ' + escapeHtml(getShortAgendaChipName(v.pacienteNome || 'Ausência')) +
+      html += '<div class="cal-week-slot vacation" onclick="focusAgendaDayFromCalendar(\'' + dIso + '\')" title="' + escapeHtml(v.pacienteNome || 'Férias / Folgas') + '">' +
+        '🏖️ ' + escapeHtml(getShortAgendaChipName(v.pacienteNome || 'Folga')) +
       '</div>';
     });
 
@@ -16413,10 +16413,10 @@ async function submitSchedule(){
     var vac = schedules.find(function(sc){
       return sc.status !== 'Cancelado' && sc.data === dt && (sc.pacienteId === '__BLOQUEIO__' || sc.status === 'Ausência' || sc.status === 'Férias' || sc.tipo === 'Bloqueio');
     });
-    if(vac) vacConflicts.push(formatDateBR(dt) + ' (' + (vac.pacienteNome || 'Ausência') + (vac.observacao ? ': ' + vac.observacao : '') + ')');
+    if(vac) vacConflicts.push(formatDateBR(dt) + ' (' + (vac.pacienteNome || 'Folga') + (vac.observacao ? ': ' + vac.observacao : '') + ')');
   });
   if(vacConflicts.length > 0){
-    var msg = '⚠️ Atenção: Há bloqueio de férias/ausência registrado na(s) seguinte(s) data(s):\n\n' +
+    var msg = '⚠️ Atenção: Há bloqueio de férias/folgas registrado na(s) seguinte(s) data(s):\n\n' +
       vacConflicts.join('\n') + '\n\n' +
       'Deseja prosseguir com o agendamento mesmo assim?';
     if(!confirm(msg)) return;
@@ -17015,12 +17015,12 @@ function openVacationModal(preSelectDate){
   var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
     '<div class="modal">' +
       '<div class="grabber"></div>' +
-      '<h2>🏖️ Registrar Férias / Ausência</h2>' +
+      '<h2>🏖️ Registrar Férias / Folgas</h2>' +
       '<p style="font-size:12.5px;color:var(--ink-soft);margin-bottom:14px;line-height:1.4;">' +
         'Bloqueia o período de trabalho na agenda, sincroniza o bloqueio no Google Agenda e registra o recesso no relatório financeiro.' +
       '</p>' +
 
-      '<label>Tipo de Ausência *</label>' +
+      '<label>Tipo de Folga *</label>' +
       '<select id="vacType" style="margin-bottom:12px;" onchange="updateVacationConflictAlert()">' +
         '<option value="🏖️ Férias" selected>🏖️ Férias</option>' +
         '<option value="🌴 Folga / Recesso">🌴 Folga / Recesso</option>' +
@@ -17066,7 +17066,7 @@ function openVacationModal(preSelectDate){
 
       '<div class="btn-row">' +
         '<button class="btn ghost" type="button" onclick="closeModal()">Cancelar</button>' +
-        '<button class="btn primary" type="button" id="btnSaveVacation" style="background:#d97706;border-color:#b45309;" onclick="submitVacationBlock()">Salvar Ausência</button>' +
+        '<button class="btn primary" type="button" id="btnSaveVacation" style="background:#d97706;border-color:#b45309;" onclick="submitVacationBlock()">Salvar Folga</button>' +
       '</div>' +
     '</div>' +
   '</div>';
@@ -17255,7 +17255,7 @@ async function submitVacationBlock(){
   if(currentTab === 'agenda') renderAgendaTab();
   if(currentTab === 'financeiro') renderReportBody();
 
-  showToast('🏖️ ' + (rangeDates.length === 1 ? '1 dia de ausência registrado' : rangeDates.length + ' dias de ausência registrados') + ' com sucesso!', 'ok');
+  showToast('🏖️ ' + (rangeDates.length === 1 ? '1 dia de folga registrado' : rangeDates.length + ' dias de folga registrados') + ' com sucesso!', 'ok');
 
   // Sincronização remota em segundo plano (Apps Script + Google Agenda), em lotes de 10 dias
   (async function syncVacationInBackground(){
@@ -17316,7 +17316,7 @@ async function submitVacationBlock(){
       }
       if(currentTab === 'agenda') renderAgendaTab();
       if(failedChunks > 0){
-        showToast('Ausência salva no app, mas parte dela não sincronizou com o Google Agenda.', 'info');
+        showToast('Folga salva no app, mas parte dela não sincronizou com o Google Agenda.', 'info');
       }
     } catch(errRemote){
       console.warn('Sincronização remota de ausência em segundo plano:', errRemote);
@@ -17327,7 +17327,7 @@ async function submitVacationBlock(){
 async function deleteVacationSchedule(id){
   var sc = schedules.find(function(x){ return x.id === id; });
   if(!sc) return;
-  if(!confirm('Deseja excluir este registro de ausência (' + (sc.pacienteNome || 'Ausência') + ' em ' + formatDateBR(sc.data) + ')?\n\nO dia será liberado na agenda e removido do Google Agenda.')) return;
+  if(!confirm('Deseja excluir este registro de folga (' + (sc.pacienteNome || 'Folga') + ' em ' + formatDateBR(sc.data) + ')?\n\nO dia será liberado na agenda e removido do Google Agenda.')) return;
 
   var prevEventId = sc.calendarEventId || '';
   var idx = schedules.findIndex(function(x){ return x.id === id; });
@@ -17335,7 +17335,7 @@ async function deleteVacationSchedule(id){
   saveLocalSchedules();
   renderAgendaTab();
   if(currentTab === 'financeiro') renderReportBody();
-  showToast('Ausência removida.', 'ok');
+  showToast('Folga removida.', 'ok');
 
   if(prevEventId){
     deleteDirectGCalEvent(prevEventId);
@@ -17507,9 +17507,9 @@ async function completeScheduleCheckin(id, silentToast){
 
 function buildGCalTemplateUrl(sc){
   var isBlock = sc.pacienteId === '__BLOQUEIO__' || sc.status === 'Ausência' || sc.status === 'Férias' || sc.tipo === 'Bloqueio';
-  var dispName = isBlock ? (sc.pacienteNome || 'Ausência / Férias') : getSchedulePatientDisplayName(sc);
+  var dispName = isBlock ? (sc.pacienteNome || 'Folga / Férias') : getSchedulePatientDisplayName(sc);
   var pObj = isBlock ? null : getSchedulePatientObj(sc);
-  var title = isBlock ? ('🏖️ ' + (sc.pacienteNome || 'Ausência')) : dispName;
+  var title = isBlock ? ('🏖️ ' + (sc.pacienteNome || 'Folga')) : dispName;
 
   var dateClean = String(sc.data || isoDate(new Date())).replace(/-/g, '');
   var horaClean = (!sc.hora || sc.hora === 'Dia Inteiro' || sc.duracaoMin >= 720) ? '08:00' : sc.hora;
@@ -17540,7 +17540,7 @@ function buildGCalTemplateUrl(sc){
     if(pObj.cidade) locParts.push(pObj.cidade);
   }
   var details = isBlock
-    ? ('Bloqueio de agenda / ausência: ' + (sc.observacao || dispName))
+    ? ('Bloqueio de agenda / folga: ' + (sc.observacao || dispName))
     : ('Atendimento domiciliar de fisioterapia — ' + dispName + (sc.observacao ? ('\nObs: ' + sc.observacao) : ''));
 
   var url = 'https://calendar.google.com/calendar/render?action=TEMPLATE' +
@@ -17581,8 +17581,8 @@ function openScheduleInGCalUrl(id){
         action: 'create_schedule',
         id: sc.id,
         pacienteId: sc.pacienteId || '',
-        pacienteNome: isBlock ? (sc.pacienteNome || 'Ausência / Férias') : getSchedulePatientDisplayName(sc),
-        pacienteDisplay: isBlock ? (sc.pacienteNome || 'Ausência / Férias') : getSchedulePatientDisplayName(sc),
+        pacienteNome: isBlock ? (sc.pacienteNome || 'Folga / Férias') : getSchedulePatientDisplayName(sc),
+        pacienteDisplay: isBlock ? (sc.pacienteNome || 'Folga / Férias') : getSchedulePatientDisplayName(sc),
         data: sc.data,
         hora: horaClean,
         duracaoMin: sc.duracaoMin || (isBlock ? 720 : 50),
@@ -17656,7 +17656,7 @@ async function syncAllSchedulesWithGCal(silent){
       var dur = (isBlock && (!sc.duracaoMin || sc.duracaoMin < 720)) ? 720 : (sc.duracaoMin || 50);
 
       var pObj = isBlock ? null : getSchedulePatientObj(sc);
-      var dispName = isBlock ? (sc.pacienteNome || 'Ausência / Férias') : getSchedulePatientDisplayName(sc);
+      var dispName = isBlock ? (sc.pacienteNome || 'Folga / Férias') : getSchedulePatientDisplayName(sc);
       var patTel = pObj ? (pObj.telefone || '') : '';
       var patEnd = pObj ? getPatientFullAddress(pObj) : '';
 
