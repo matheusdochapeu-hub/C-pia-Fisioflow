@@ -165,6 +165,8 @@
     background:rgba(255,255,255,0.92);border:1px solid #fde68a;border-radius:var(--radius-xs);
     padding:7px 10px;font-size:12.5px;color:var(--ink);
   }
+  .evo-pending-actions{display:flex;align-items:center;gap:5px;flex-shrink:0;flex-wrap:wrap;}
+  .evo-pending-scroll-list{max-height:360px;overflow-y:auto;padding-right:2px;margin-top:8px;}
   .badge.evo-pending-badge{
     background:#fef3c7;color:#92400e;border:1px solid #f59e0b;font-weight:700;
   }
@@ -13280,9 +13282,121 @@ function evolutionMatchesSchedulePatient(ev, sc, pObj){
   return false;
 }
 
+var PENDING_EVO_COMPLETED_KEY = 'ff_completed_pending_evos_v1';
+var _pendingEvosAgendaExpanded = false;
+var _pendingEvoConfirmPayload = null;
+
+function getCompletedPendingEvoMap(){
+  try{
+    var raw = localStorage.getItem(PENDING_EVO_COMPLETED_KEY);
+    if(!raw) return {};
+    var parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+  }catch(e){
+    return {};
+  }
+}
+
+function saveCompletedPendingEvoMap(map){
+  try{
+    localStorage.setItem(PENDING_EVO_COMPLETED_KEY, JSON.stringify(map || {}));
+  }catch(e){}
+}
+
+function isPendingEvolutionCompleted(sc, pObj, completedMap){
+  if(!completedMap || typeof completedMap !== 'object' || !sc) return false;
+  if(sc.id && completedMap[String(sc.id)]) return true;
+  var dKey = String(sc.data || '').slice(0, 10);
+  var hKey = String(sc.hora || '').slice(0, 5);
+  var pid = (pObj && pObj.id) ? String(pObj.id) : String(sc.pacienteId || '');
+  if(pid && completedMap['pid:' + pid + '|' + dKey + '|' + hKey]) return true;
+  var disp = (typeof getSchedulePatientDisplayName === 'function') ? getSchedulePatientDisplayName(sc) : (sc.pacienteNome || '');
+  if(disp){
+    var normD = (typeof normName === 'function') ? normName(disp) : String(disp).trim().toLowerCase();
+    if(normD && completedMap['name:' + normD + '|' + dKey + '|' + hKey]) return true;
+  }
+  return false;
+}
+
+function togglePendingEvosExpand(){
+  _pendingEvosAgendaExpanded = !_pendingEvosAgendaExpanded;
+  if(typeof renderAgendaBirthdayNotification === 'function') renderAgendaBirthdayNotification();
+}
+
+function requestCompletePendingEvolution(btnOrPayload){
+  var payload = null;
+  if(btnOrPayload && typeof btnOrPayload.getAttribute === 'function'){
+    payload = {
+      scheduleId: btnOrPayload.getAttribute('data-scid') || '',
+      patientId: btnOrPayload.getAttribute('data-pid') || '',
+      displayName: btnOrPayload.getAttribute('data-name') || 'Paciente',
+      data: btnOrPayload.getAttribute('data-data') || '',
+      hora: btnOrPayload.getAttribute('data-hora') || ''
+    };
+  } else if(btnOrPayload && typeof btnOrPayload === 'object'){
+    payload = {
+      scheduleId: btnOrPayload.scheduleId || '',
+      patientId: btnOrPayload.patientId || '',
+      displayName: btnOrPayload.displayName || 'Paciente',
+      data: btnOrPayload.data || '',
+      hora: btnOrPayload.hora || ''
+    };
+  }
+  if(!payload) return;
+  _pendingEvoConfirmPayload = payload;
+
+  var subTxt = 'Check-in em ' + formatDateBR(payload.data) + (payload.hora ? ' às ' + payload.hora : '');
+  if(typeof openModal === 'function'){
+    var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
+      '<div class="modal">' +
+        '<div class="grabber"></div>' +
+        '<h2>✅ Concluir notificação pendente</h2>' +
+        '<p style="font-size:13px;color:var(--ink);margin-bottom:10px;">Tem certeza que deseja concluir e excluir definitivamente esta notificação de evolução pendente?</p>' +
+        '<div style="padding:10px 12px;border-radius:8px;background:#fffbeb;border:1px solid #fcd34d;margin-bottom:10px;">' +
+          '<div style="font-weight:800;color:#92400e;">🩺 ' + escapeHtml(payload.displayName) + '</div>' +
+          '<div style="font-size:12px;color:#b45309;margin-top:2px;">' + escapeHtml(subTxt) + '</div>' +
+        '</div>' +
+        '<p style="font-size:11.5px;color:var(--ink-soft);margin-bottom:14px;">Ao confirmar, este aviso será excluído permanentemente da lista de evoluções pendentes (sem alterar seus registros financeiros).</p>' +
+        '<div class="btn-row">' +
+          '<button type="button" class="btn ghost" onclick="closeModal()">Cancelar</button>' +
+          '<button type="button" class="btn primary" id="confirmCompletePendingEvoBtn" onclick="finalizeCompletePendingEvolution()">✓ Sim, concluir e excluir</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+    openModal(html);
+  }
+}
+
+function finalizeCompletePendingEvolution(payloadOverride){
+  var payload = payloadOverride || _pendingEvoConfirmPayload;
+  if(!payload) return;
+  var completed = getCompletedPendingEvoMap();
+  var nowIso = new Date().toISOString();
+  if(payload.scheduleId) completed[String(payload.scheduleId)] = nowIso;
+  var dKey = String(payload.data || '').slice(0, 10);
+  var hKey = String(payload.hora || '').slice(0, 5);
+  if(payload.patientId){
+    completed['pid:' + String(payload.patientId) + '|' + dKey + '|' + hKey] = nowIso;
+  }
+  if(payload.displayName){
+    var normD = (typeof normName === 'function') ? normName(payload.displayName) : String(payload.displayName).trim().toLowerCase();
+    if(normD) completed['name:' + normD + '|' + dKey + '|' + hKey] = nowIso;
+  }
+  saveCompletedPendingEvoMap(completed);
+  _pendingEvoConfirmPayload = null;
+  if(typeof closeModal === 'function') closeModal();
+  if(typeof renderAgendaTab === 'function') renderAgendaTab();
+  else {
+    if(typeof renderAgendaBirthdayNotification === 'function') renderAgendaBirthdayNotification();
+    if(typeof renderPendingEvolutionsBanner === 'function') renderPendingEvolutionsBanner();
+  }
+  if(typeof showToast === 'function') showToast('Notificação de evolução pendente concluída e excluída.');
+}
+
 function buildPendingEvolutionIdSet(allAgendaItems){
   var pendingIds = {};
   var pendingItems = [];
+  var completedMap = getCompletedPendingEvoMap();
   var sourceItems = Array.isArray(allAgendaItems)
     ? allAgendaItems
     : (typeof getEffectiveAgendaSchedules === 'function' ? getEffectiveAgendaSchedules() : []);
@@ -13327,6 +13441,7 @@ function buildPendingEvolutionIdSet(allAgendaItems){
     if(matchedIdx > -1){
       dayPool[matchedIdx].used = true;
     } else {
+      if(isPendingEvolutionCompleted(sc, pObj, completedMap)) return;
       pendingIds[sc.id] = true;
       pendingItems.push({
         scheduleId: sc.id,
@@ -13381,27 +13496,27 @@ function renderPendingEvolutionsBanner(pendingList){
     return;
   }
 
-  var topItems = list.slice(0, 6);
-  var extraCount = list.length - topItems.length;
   evoBanner.innerHTML =
     '<div class="evo-pending-notif-card">' +
       '<div class="bday-notif-head">' +
         '<span>⚠️ Evoluções pendentes (check-in sem evolução)</span>' +
         '<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#fde68a;color:#92400e;">' + list.length + '</span>' +
       '</div>' +
-      '<div class="bday-notif-list">' +
-        topItems.map(function(item){
+      '<div class="bday-notif-list evo-pending-scroll-list">' +
+        list.map(function(item){
           var safePid = escapeHtml(item.patientId || '').replace(/'/g, "\\'");
           return '<div class="evo-pending-notif-item">' +
             '<div style="min-width:0;flex:1;">' +
               '<div style="font-weight:800;color:#92400e;">' + escapeHtml(item.displayName) + '</div>' +
               '<div style="font-size:11.5px;color:#b45309;margin-top:2px;">📅 ' + formatDateBR(item.data) + (item.hora ? ' às ' + escapeHtml(item.hora) : '') + '</div>' +
             '</div>' +
-            '<button type="button" class="btn small accent" style="width:auto;padding:5px 10px;font-size:11px;flex-shrink:0;" onclick="openNewEvolution(\''+safePid+'\', \''+escapeHtml(item.data)+'\', \''+escapeHtml(item.hora)+'\')">🩺 Lançar evolução</button>' +
+            '<div class="evo-pending-actions">' +
+              '<button type="button" class="btn small accent" style="width:auto;padding:5px 10px;font-size:11px;flex-shrink:0;" onclick="openNewEvolution(\''+safePid+'\', \''+escapeHtml(item.data)+'\', \''+escapeHtml(item.hora)+'\')">🩺 Lançar evolução</button>' +
+              '<button type="button" class="btn small ghost" style="width:auto;padding:5px 9px;font-size:11px;flex-shrink:0;border-color:#86efac;color:#166534;background:#f0fdf4;" data-scid="' + escapeHtml(item.scheduleId || '') + '" data-pid="' + escapeHtml(item.patientId || '') + '" data-name="' + escapeHtml(item.displayName || '') + '" data-data="' + escapeHtml(item.data || '') + '" data-hora="' + escapeHtml(item.hora || '') + '" onclick="requestCompletePendingEvolution(this)" title="Concluir e excluir esta notificação definitivamente">✓ Concluir</button>' +
+            '</div>' +
           '</div>';
         }).join('') +
       '</div>' +
-      (extraCount > 0 ? '<div style="margin-top:6px;font-size:11px;color:#92400e;font-weight:600;">+ ' + extraCount + ' outro(s) atendimento(s) pendente(s) nos últimos ' + PENDING_EVO_LOOKBACK_DAYS + ' dias.</div>' : '') +
     '</div>';
 }
 
@@ -13611,30 +13726,34 @@ function renderAgendaBirthdayNotification(){
 
   var blocks = [];
   if(pendingEvos.length > 0 && !dismissed['pending_evos']){
-    var topPending = pendingEvos.slice(0, 5);
-    var extraPend = pendingEvos.length - topPending.length;
+    var isExpanded = !!_pendingEvosAgendaExpanded;
     blocks.push(
       '<div class="evo-pending-notif-card">' +
-        '<div class="bday-notif-head">' +
+        '<div class="bday-notif-head" style="margin-bottom:' + (isExpanded ? '6px' : '0') + ';">' +
           '<span>⚠️ Notificação: Evoluções pendentes (check-in sem evolução)</span>' +
-          '<div style="display:flex;align-items:center;gap:6px;">' +
+          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
             '<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#fde68a;color:#92400e;">' + pendingEvos.length + '</span>' +
-            '<button type="button" class="bday-dismiss-btn" onclick="dismissBirthdayNotification(\'pending_evos\')" title="Fechar esta notificação" aria-label="Fechar notificação">&#10005;</button>' +
+            '<button type="button" id="pendingEvosToggleBtn" class="btn small ghost" style="width:auto;padding:3px 9px;font-size:11px;border-color:#f59e0b;color:#92400e;background:#fff;" onclick="togglePendingEvosExpand()" aria-expanded="' + (isExpanded ? 'true' : 'false') + '">' + (isExpanded ? '▴ Recolher' : '▾ Expandir lista') + '</button>' +
+            '<button type="button" class="bday-dismiss-btn" onclick="dismissBirthdayNotification(\'pending_evos\')" title="Ocultar notificação temporariamente" aria-label="Fechar notificação">&#10005;</button>' +
           '</div>' +
         '</div>' +
-        '<div class="bday-notif-list">' +
-          topPending.map(function(item){
-            var safePid = escapeHtml(item.patientId || '').replace(/'/g, "\\'");
-            return '<div class="evo-pending-notif-item">' +
-              '<div style="min-width:0;flex:1;">' +
-                '<div style="font-weight:800;color:#92400e;">🩺 ' + escapeHtml(item.displayName) + '</div>' +
-                '<div style="font-size:11.5px;color:#b45309;margin-top:2px;">Check-in em ' + formatDateBR(item.data) + (item.hora ? ' às ' + escapeHtml(item.hora) : '') + '</div>' +
-              '</div>' +
-              '<button type="button" class="btn small accent" style="width:auto;padding:4px 9px;font-size:11px;flex-shrink:0;" onclick="openNewEvolution(\''+safePid+'\', \''+escapeHtml(item.data)+'\', \''+escapeHtml(item.hora)+'\')">🩺 Evoluir</button>' +
-            '</div>';
-          }).join('') +
-        '</div>' +
-        (extraPend > 0 ? '<div style="margin-top:6px;font-size:11px;color:#92400e;font-weight:600;">+ ' + extraPend + ' outra(s) evolução(ões) pendente(s) na aba Evoluções.</div>' : '') +
+        (isExpanded
+          ? '<div class="bday-notif-list evo-pending-scroll-list">' +
+              pendingEvos.map(function(item){
+                var safePid = escapeHtml(item.patientId || '').replace(/'/g, "\\'");
+                return '<div class="evo-pending-notif-item">' +
+                  '<div style="min-width:0;flex:1;">' +
+                    '<div style="font-weight:800;color:#92400e;">🩺 ' + escapeHtml(item.displayName) + '</div>' +
+                    '<div style="font-size:11.5px;color:#b45309;margin-top:2px;">Check-in em ' + formatDateBR(item.data) + (item.hora ? ' às ' + escapeHtml(item.hora) : '') + '</div>' +
+                  '</div>' +
+                  '<div class="evo-pending-actions">' +
+                    '<button type="button" class="btn small accent" style="width:auto;padding:4px 9px;font-size:11px;flex-shrink:0;" onclick="openNewEvolution(\''+safePid+'\', \''+escapeHtml(item.data)+'\', \''+escapeHtml(item.hora)+'\')">🩺 Evoluir</button>' +
+                    '<button type="button" class="btn small ghost" style="width:auto;padding:4px 9px;font-size:11px;flex-shrink:0;border-color:#86efac;color:#166534;background:#f0fdf4;" data-scid="' + escapeHtml(item.scheduleId || '') + '" data-pid="' + escapeHtml(item.patientId || '') + '" data-name="' + escapeHtml(item.displayName || '') + '" data-data="' + escapeHtml(item.data || '') + '" data-hora="' + escapeHtml(item.hora || '') + '" onclick="requestCompletePendingEvolution(this)" title="Concluir e excluir esta notificação definitivamente">✓ Concluir</button>' +
+                  '</div>' +
+                '</div>';
+              }).join('') +
+            '</div>'
+          : '') +
       '</div>'
     );
   }

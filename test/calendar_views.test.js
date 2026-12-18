@@ -420,4 +420,97 @@ describe('Calendário da Aba Agenda — Mês/Semana/Dia e Início da Semana', ()
     assert.ok(dayBox.innerHTML.includes('Rota Completa no Maps'));
     assert.ok(!dayBox.innerHTML.includes('Falta cadastrar endereço'));
   });
+
+  it('apresenta notificação de evoluções pendentes recolhida por padrão, expande toda a lista e exclui definitivamente ao concluir após confirmação', () => {
+    const { ctx, elements, store } = buildCalendarSandbox();
+    ctx.updateGCalBannerUI = () => {};
+    ctx.updateCheckinTabVisibility = () => {};
+    ctx.verificarConexaoGCalSilenciosa = () => {};
+    ctx.populateAgendaFilters = () => {};
+    ctx.reconcileSchedulesWithEntries = () => {};
+    ctx.rebuildFinancialDupIndex = () => {};
+    ctx.requestRoutesCalculation = () => {};
+    ctx.isFinancialsHidden = () => false;
+
+    const addMockEl = (id) => {
+      const classes = new Set();
+      elements[id] = {
+        id,
+        textContent: '',
+        innerHTML: '',
+        style: {},
+        classList: {
+          add: (c) => classes.add(c),
+          remove: (c) => classes.delete(c),
+          toggle: (c, f) => (f === true ? classes.add(c) : f === false ? classes.delete(c) : classes.has(c) ? classes.delete(c) : classes.add(c)),
+          contains: (c) => classes.has(c)
+        },
+        setAttribute: () => {},
+        getAttribute: () => null
+      };
+      return elements[id];
+    };
+    const tabBadge = addMockEl('evolucoesPendingTabBadge');
+    const evoBanner = addMockEl('evoPendingBanner');
+
+    const _now = new Date();
+    const todayIso = `${_now.getFullYear()}-${String(_now.getMonth() + 1).padStart(2, '0')}-${String(_now.getDate()).padStart(2, '0')}`;
+    ctx.agendaMonth = new Date(_now.getFullYear(), _now.getMonth(), 1);
+
+    ctx.patients = Array.from({ length: 7 }, (_, idx) => ({
+      id: `p${idx + 1}`,
+      nome: `Paciente Pendente ${idx + 1}`,
+      valorPadrao: 120
+    }));
+    ctx.entries = [];
+    ctx.evolutions = [];
+    ctx.schedules = ctx.patients.map((p, idx) => ({
+      id: `s${idx + 1}`,
+      pacienteId: p.id,
+      pacienteNome: p.nome,
+      data: todayIso,
+      hora: `${String(8 + idx).padStart(2, '0')}:00`,
+      status: 'Realizado',
+      valor: 120
+    }));
+
+    ctx.renderAgendaTab();
+    assert.ok(elements.agendaBirthdayBanner.innerHTML.includes('evo-pending-notif-card'));
+    assert.ok(elements.agendaBirthdayBanner.innerHTML.includes('Expandir lista'));
+    assert.ok(!elements.agendaBirthdayBanner.innerHTML.includes('evo-pending-notif-item'));
+    assert.equal(tabBadge.textContent, '7');
+
+    ctx.togglePendingEvosExpand();
+    assert.ok(elements.agendaBirthdayBanner.innerHTML.includes('Recolher'));
+    for (let i = 1; i <= 7; i++) {
+      assert.ok(elements.agendaBirthdayBanner.innerHTML.includes(`Paciente Pendente ${i}`));
+    }
+    assert.ok(elements.agendaBirthdayBanner.innerHTML.includes('Concluir'));
+    assert.ok(evoBanner.innerHTML.includes('Concluir'));
+
+    let confirmHtml = '';
+    let closedModal = false;
+    ctx.openModal = (h) => { confirmHtml = h; };
+    ctx.closeModal = () => { closedModal = true; };
+    ctx.showToast = () => {};
+
+    ctx.requestCompletePendingEvolution({
+      scheduleId: 's1',
+      patientId: 'p1',
+      displayName: 'Paciente Pendente 1',
+      data: todayIso,
+      hora: '08:00'
+    });
+    assert.ok(confirmHtml.includes('Tem certeza'));
+    assert.ok(confirmHtml.includes('confirmCompletePendingEvoBtn'));
+    assert.equal(ctx.getRecentPendingEvolutions(30).length, 7);
+
+    ctx.finalizeCompletePendingEvolution();
+    assert.equal(closedModal, true);
+    assert.equal(ctx.getRecentPendingEvolutions(30).length, 6);
+    assert.equal(tabBadge.textContent, '6');
+    assert.ok(!elements.agendaBirthdayBanner.innerHTML.includes('Paciente Pendente 1'));
+    assert.ok(!evoBanner.innerHTML.includes('Paciente Pendente 1'));
+    assert.ok(store[ctx.PENDING_EVO_COMPLETED_KEY].includes('s1'));
+  });
 });
