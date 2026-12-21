@@ -673,7 +673,8 @@ describe('Dev Mode Isolation & Stealth for Regular Users', () => {
     let openedWithWeakAdmin = false;
 
     const hashDevKeySync = extractFnWithScope('hashDevKeySync', {});
-    const DEV_AUTHORIZED_HASHES = ['419b3554623f4329'];
+    const testSecretKey = 'unit-test-dev-fixture';
+    const DEV_AUTHORIZED_HASHES = [hashDevKeySync(testSecretKey)];
 
     const verifyRegular = extractFnWithScope('verificarModoDev', {
       window: { location: { search: '', href: 'https://site.com/atendimentos.html' }, history: { replaceState() {} } },
@@ -706,7 +707,7 @@ describe('Dev Mode Isolation & Stealth for Regular Users', () => {
     assert.equal(openedWithWeakAdmin, false, 'Weak dev=admin must not trigger dev modal');
 
     const verifyDev = extractFnWithScope('verificarModoDev', {
-      window: { location: { search: '?dev=fisioflow2026', href: 'https://site.com/atendimentos.html?dev=fisioflow2026' }, history: { replaceState() {} } },
+      window: { location: { search: '?dev=' + testSecretKey, href: 'https://site.com/atendimentos.html?dev=' + testSecretKey }, history: { replaceState() {} } },
       document: { title: 'FisioFlow' },
       DEV_AUTHORIZED_HASHES,
       hashDevKeySync,
@@ -2120,7 +2121,7 @@ describe('Profession Gateway (Fisioterapia -> FisioFlow / Terapia Ocupacional ->
     assert.equal(shouldShowProfessionGateway(null, '', ''), true);
     assert.equal(shouldShowProfessionGateway({ providerName: 'Dra. Ana' }, '', ''), false);
     assert.equal(shouldShowProfessionGateway(null, 'fisio', ''), false);
-    assert.equal(shouldShowProfessionGateway(null, '', '?dev=fisioflow2026'), false);
+    assert.equal(shouldShowProfessionGateway(null, '', '?dev=unit-test-dev-fixture'), false);
     assert.equal(shouldShowProfessionGateway(null, '', '?prof=fisio'), false);
   });
 

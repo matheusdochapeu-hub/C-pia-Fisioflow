@@ -181,7 +181,7 @@ Versão do Service Worker: `fisioflow-v65` (`sw.js`)
   - O botão e o banner de Google Agenda não exibem mais o selo verde `✓` apenas porque um e-mail foi digitado.
   - Estados claros e transparentes:
     - **`✓ Ao Vivo` (Verde)**: Ativo apenas quando o token OAuth 2.0 está validado no navegador.
-    - **`⚠️ Ativar` (Âmbar)**: Quando há um e-mail configurado (ex.: `corredoresantifascistas@gmail.com`), mas a autenticação direta ou assinatura iCal ainda não foi ativada.
+    - **`⚠️ Ativar` (Âmbar)**: Quando há um e-mail configurado, mas a autenticação direta ou assinatura iCal ainda não foi ativada.
     - **`➕ Não Vinculada` (Neutro)**: Quando nenhum e-mail foi informado.
 - **3. Correção na Chamada OAuth do Google Identity Services (GIS):**
   - Corrigido o parâmetro `tokenClient.requestAccessToken({ prompt: 'consent' })` (anteriormente com `prompt: ''`), que suprimia o pop-up de consentimento para novos usuários ou terceiros e causava falha silenciosa.
@@ -448,10 +448,10 @@ Versão do Service Worker: `fisioflow-v65` (`sw.js`)
 
 ---
 
-## 8. Modo Desenvolvedor Estritamente Acessível por Link Específico (`v19`)
+## 8. Isolamento do Painel Administrativo (`v19`)
 - **Acesso Exclusivo por Link Específico:**
-  - O modo desenvolvedor e o painel de métricas/contador de acessos agora são acionados **exclusivamente** via link com parâmetro de autenticação autorizado (`?dev=admin`, `?dev=fisioflow2026`, etc.).
-  - Ao carregar a URL específica, o painel administrativo abre imediatamente na tela e a URL é higienizada automaticamente via `history.replaceState` (removendo `?dev=` do endereço para não ficar salvo no histórico do navegador).
+  - O painel administrativo/métricas passou a ser acionado **exclusivamente** via chave privada validada por hash.
+  - Ao carregar a URL autorizada, o painel administrativo abre imediatamente na tela e a URL é higienizada automaticamente via `history.replaceState` para não ficar salva no histórico do navegador.
   - Ao fechar o modal, o app retorna 100% ao modo de uso regular.
 - **Inexistência de Elementos Dev na Interface do Usuário:**
   - Removido completamente o botão `#btnDevPanel` do rodapé do app.
@@ -464,15 +464,15 @@ Versão do Service Worker: `fisioflow-v65` (`sw.js`)
 
 ---
 
-## 7. Ocultação Total e Sigilo do Modo Desenvolvedor para Usuários Comuns (`v18`)
+## 7. Ocultação Total de Elementos Administrativos para Usuários Comuns (`v18`)
 - **Remoção de Links Visíveis do Modo Dev:**
-  - Removido o link `🔐 Área do Desenvolvedor (Acesso administrativo)` da tela de cadastro/setup inicial (`#setupScreen`). Usuários novatos agora veem apenas a interface limpa e as informações de boas-vindas e LGPD.
-  - Removido o link `🔐 Área Dev & Contador de Acessos` do rodapé da tela principal (`footer`). Usuários comuns não têm nenhuma referência visual ou texto sobre a área de desenvolvimento.
-- **Isolamento e Sigilo Estrito da Área Dev:**
+  - Removido o link administrativo da tela de cadastro/setup inicial (`#setupScreen`). Usuários novatos agora veem apenas a interface limpa e as informações de boas-vindas e LGPD.
+  - Removido o link administrativo do rodapé da tela principal (`footer`). Usuários comuns não têm nenhuma referência visual ou texto sobre o painel administrativo.
+- **Isolamento Estrito do Painel Administrativo:**
   - O painel do desenvolvedor NÃO é ativado automaticamente pelo simples preenchimento de e-mail no aplicativo.
   - O botão `#btnDevPanel` permanece com `display: none !important;` e só ganha visibilidade se o desenvolvedor se autenticar ativamente na sessão (`sessionStorage.setItem('fisioflow_dev_autenticado', '1')`).
 - **Formas Exclusivas de Acesso para o Desenvolvedor:**
-  - **1. Link Secreto via URL:** Parâmetro `?dev=admin` ou `?dev=fisioflow2026` (ex.: `https://.../atendimentos.html?dev=admin`). O parâmetro é limpo da URL automaticamente após o desbloqueio para não ficar no histórico do navegador.
+  - **1. Acesso restrito:** validação por chave privada verificada por hash, com limpeza automática da URL após o desbloqueio.
   - **2. Easter Egg Discreto no Selo "FF":** Tocar 5 vezes seguidas no selo "FF" (`.stamp`) no topo abre o modal protegido solicitando a senha de administrador. Usuários que tocam normalmente não ativam nada.
 - **Service Worker & Testes Automatizados:**
   - Service worker atualizado para `fisioflow-v18` em `sw.js`.
@@ -499,10 +499,10 @@ Versão do Service Worker: `fisioflow-v65` (`sw.js`)
   - Parâmetro `&authuser=` vinculado ao e-mail real do usuário para abrir diretamente no perfil correto do Google Calendar web/app.
   - Sincronização em segundo plano caso o usuário clique no botão e o agendamento ainda não tenha ID de evento registrado.
 - **Banner Retrátil Visível e Funcional:**
-  - Corrigido bug onde o banner recolhido recebia `.hidden` ao vincular e sumia da tela. Agora o elemento `<details>` permanece como barra discreta de ~36px indicando o e-mail conectado (ex.: `corredoresantifascistas@gmail.com`), com dot verde pulsante e botão de configurações.
+  - Corrigido bug onde o banner recolhido recebia `.hidden` ao vincular e sumia da tela. Agora o elemento `<details>` permanece como barra discreta de ~36px indicando o e-mail conectado, com dot verde pulsante e botão de configurações.
 - **Área do Desenvolvedor & Reconhecimento de Usuário Dev:**
-  - Auto-autorização imediata para o e-mail `corredoresantifascistas@gmail.com` e `matheusdochapeu@gmail.com` na inicialização.
-  - Acesso direto via parâmetro de URL (`?dev=admin`, `?dev=fisioflow2026`) ou pelo link no rodapé com senha de desenvolvedor.
+  - Fluxo administrativo migrado posteriormente (v18/v19) para validação isolada por hash sem exposição na interface.
+  - Acesso administrativo restrito, removido da documentação pública.
 - **Service Worker & Testes Automatizados:**
   - Service worker atualizado para `fisioflow-v17` em `sw.js`.
   - 29 testes unitários automatizados passando com 100% de sucesso (`node --test fisioflow/test/*.test.js`).
@@ -582,7 +582,7 @@ Versão do Service Worker: `fisioflow-v65` (`sw.js`)
 - **Módulos de Comunicação e Apoio:**
   - Botão oficial "☕ Me pague um café" com modal e QR Code Pix + payload EMV.
   - Botão "💬 Fale com o desenvolvedor" integrado via Google Forms em modal embutido.
-  - Área Dev protegida por senha/link para auditoria e telemetria de acessos.
+  - Telemetria local opcional para diagnóstico técnico.
 
 ---
 

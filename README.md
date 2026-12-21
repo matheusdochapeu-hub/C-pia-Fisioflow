@@ -64,13 +64,6 @@ Todos os dados ficam armazenados de forma **gratuita, segura e privada** na pró
 - **Me pague um café**: botão presente no topo da aplicação e no rodapé das configurações, abrindo modal com QR Code Pix oficial estilizado e botão de cópia rápida da chave Pix (payload EMV/BR Code) para apoiar o desenvolvedor.
 - **Fale com o desenvolvedor**: botão para canal direto de feedback, dúvidas e sugestões integrado via formulário oficial com modal embutido.
 
-### 6. 📊 Contador de Acessos & Área Dev Secreta
-- **Contador de acessos**: métricas automáticas de visitas locais e eventos de uso registrados com data/hora, plataforma e navegador.
-- **Área Dev Protegida**:
-  - Acesso direto via parâmetro de URL: `?dev=admin` (ou `?token=fisioflow2026`).
-  - Ou clique no botão discreto **"⚙️ Área Dev"** no rodapé e insira a senha de desenvolvedor (`admin`, `matheus` ou `fisioflow2026`).
-  - Painel com KPIs em tempo real, auditoria completa dos últimos acessos, configuração de Webhook/Cloudflare Worker para agregação global e exportação de logs em JSON.
-
 ---
 
 ## ⚡ Ativação 100% Automática para Terceiros (Sem Código)
