@@ -287,12 +287,12 @@ test('register_user repetido 10x com a mesma conta e PIN cria apenas 1 planilha 
   assert.ok(storedPinHash && storedPinHash.length === 64, 'PinHash deve ser SHA-256 hex de 64 chars');
   assert.notEqual(storedPinHash, '246810', 'PIN nunca deve ser armazenado em texto puro');
 
-  // Verifica que a planilha foi movida para a pasta "FisioFlow - Planilhas de Usuários"
+  // Verifica que a planilha foi movida para a pasta dedicada "FisioFlow App - Planilhas de Usuários"
   const createdFile = driveFiles.get(first.spreadsheetId);
   assert.ok(createdFile, 'Arquivo deve existir no Drive');
   const folder = driveFolders.get(createdFile._folderId);
   assert.ok(folder, 'Arquivo deve estar dentro de uma pasta dedicada, não na raiz');
-  assert.equal(folder.getName(), 'FisioFlow - Planilhas de Usuários');
+  assert.equal(folder.getName(), 'FisioFlow App - Planilhas de Usuários');
   assert.ok(createdFile._editors.includes('fisio.externa@gmail.com'), 'Planilha deve ser compartilhada com o e-mail do usuário');
 
   // Simula 9 tentativas adicionais de login em outros aparelhos com o PIN correto
@@ -493,7 +493,7 @@ test('organizarELimparPlanilhasFisioFlow move válidas para a pasta oficial, des
 
   const summary = sandbox.organizarELimparPlanilhasFisioFlow();
 
-  assert.equal(summary.pastaOficial, 'FisioFlow - Planilhas de Usuários');
+  assert.equal(summary.pastaOficial, 'FisioFlow App - Planilhas de Usuários');
   assert.equal(summary.planilhasValidasMovidas, 1);
   assert.equal(summary.planilhasOrfasVaziasNaLixeira, 3);
   assert.equal(summary.planilhasOrfasComDadosParaRevisar, 1);
@@ -917,28 +917,29 @@ test('PIN fixo de 6 números e recuperação "Esqueci minha senha" via e-mail (v
   assert.equal(newPinLogin.usuarioId, okReg.usuarioId);
 });
 
-test('getOrCreateUsersDriveFolder_ cria/usa subpasta FisioFlow dentro da pasta oficial DEFAULT_USERS_ROOT_FOLDER_ID (15KQib53SsZE-Se-MIfu1SmNSsIVZ8Q1J) quando acessível', () => {
+test('getOrCreateUsersDriveFolder_ cria/usa subpasta isolada dentro da pasta raiz configurada via ScriptProperties (FISIOFLOW_USERS_ROOT_FOLDER_ID)', () => {
   const env = createMockAppsScriptEnv();
   const { sandbox, driveFolders, driveFiles } = env;
-  const officialRootId = '15KQib53SsZE-Se-MIfu1SmNSsIVZ8Q1J';
-  const subFolderId = 'sub_fisioflow_oficial';
+  const customRootId = 'fld_custom_root_copia';
+  sandbox.PropertiesService.getScriptProperties().setProperty('FISIOFLOW_USERS_ROOT_FOLDER_ID', customRootId);
+  const subFolderId = 'sub_fisioflow_app_isolada';
   const subFolderObj = {
     _id: subFolderId,
-    _name: 'FisioFlow - Planilhas de Usuários',
+    _name: 'FisioFlow App - Planilhas de Usuários',
     _trashed: false,
     getId: () => subFolderId,
-    getName: () => 'FisioFlow - Planilhas de Usuários',
+    getName: () => 'FisioFlow App - Planilhas de Usuários',
     getUrl: () => 'https://drive.google.com/drive/folders/' + subFolderId,
     isTrashed: () => false
   };
   driveFolders.set(subFolderId, subFolderObj);
-  driveFolders.set(officialRootId, {
-    _id: officialRootId,
-    _name: 'Pasta Central Drive',
+  driveFolders.set(customRootId, {
+    _id: customRootId,
+    _name: 'Pasta Raiz Isolada',
     _trashed: false,
-    getId: () => officialRootId,
-    getName: () => 'Pasta Central Drive',
-    getUrl: () => 'https://drive.google.com/drive/folders/' + officialRootId,
+    getId: () => customRootId,
+    getName: () => 'Pasta Raiz Isolada',
+    getUrl: () => 'https://drive.google.com/drive/folders/' + customRootId,
     isTrashed: () => false,
     getFoldersByName: () => ({ hasNext: () => false, next: () => null }),
     createFolder: (name) => {

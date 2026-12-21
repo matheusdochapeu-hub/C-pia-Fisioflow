@@ -4,6 +4,7 @@
   "private": false,
   "description": "FisioFlow — Aplicativo PWA para gestão de atendimentos, prontuários CREFITO e controle financeiro de fisioterapia.",
   "scripts": {
+    "start": "node scripts/dev-server.js",
     "test": "node --test test/*.test.js",
     "gerar-icones": "node scripts/gerar-icones.js",
     "sync-github": "node scripts/sync-github.js"

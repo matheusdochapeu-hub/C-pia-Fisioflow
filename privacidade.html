@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Política de Privacidade, LGPD e Exclusão de Conta · FisioFlow</title>
+<meta name="theme-color" content="#B5542E">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="description" content="Política de Privacidade, conformidade LGPD (Lei nº 13.709/2018), segurança de dados clínicos e instruções de exclusão de conta do aplicativo FisioFlow.">
+<link rel="icon" href="favicon.ico?v=63" sizes="any">
+<style>
+  :root {
+    --bg: #FBF3EC;
+    --card: #FFFFFF;
+    --ink: #2F241D;
+    --ink-soft: #6D584B;
+    --primary: #B5542E;
+    --primary-deep: #8F3F20;
+    --line: #E8D8C8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.6;
+  }
+  .wrap {
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 28px 18px 56px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 24px 22px;
+    box-shadow: 0 4px 18px rgba(47, 36, 29, 0.06);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .stamp {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: linear-gradient(145deg, var(--primary), var(--primary-deep));
+    color: #fff;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+  h1 {
+    margin: 0;
+    font-size: 22px;
+    color: var(--primary-deep);
+    line-height: 1.25;
+  }
+  h2 {
+    margin: 24px 0 8px;
+    font-size: 16px;
+    color: var(--primary-deep);
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 5px;
+  }
+  p, li {
+    font-size: 14px;
+    color: var(--ink);
+  }
+  .muted {
+    font-size: 12.5px;
+    color: var(--ink-soft);
+  }
+  .callout {
+    background: #f0f9ff;
+    border: 1.5px solid #bae6fd;
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin: 14px 0;
+    color: #075985;
+  }
+  .danger-callout {
+    background: #fffafa;
+    border: 1.5px solid #fecaca;
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin: 14px 0;
+    color: #7f1d1d;
+  }
+  a.btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 18px;
+    padding: 10px 18px;
+    background: var(--primary);
+    color: #fff;
+    text-decoration: none;
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 14px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="brand">
+      <div class="stamp">FF</div>
+      <div>
+        <h1>Política de Privacidade &amp; LGPD — FisioFlow</h1>
+        <div class="muted">Última atualização: Dezembro de 2026 · Aplicativo de Gestão Clínica para Fisioterapeutas</div>
+      </div>
+    </div>
+
+    <div class="callout">
+      <strong>Resumo de Privacidade:</strong> O FisioFlow é uma ferramenta de gestão administrativa e prontuário clínico destinada exclusivamente a profissionais de Fisioterapia. Os dados clínicos e prontuários dos pacientes ficam salvos no aparelho do profissional e, nas contas atuais, em uma <strong>planilha criada diretamente no Google Drive pessoal do próprio usuário</strong> (escopo mínimo <code>drive.file</code>). O desenvolvedor mantém apenas metadados básicos da conta (nome, e-mail, documento, hash SHA-256 do PIN de 6 dígitos e status do plano) e métricas anônimas agregadas. Contas criadas na versão beta anterior podem manter dados em uma planilha legada sob controle do desenvolvedor até concluir a <strong>migração assistida</strong>; depois da migração, a planilha antiga é enviada para a Lixeira.
+    </div>
+
+    <h2>1. Dados Coletados e Finalidade</h2>
+    <ul>
+      <li><strong>Dados da Conta do Profissional:</strong> Nome profissional, e-mail Google, registro CREFITO/CPF e hash SHA-256 do PIN de 6 dígitos são mantidos para autenticação e identificação da conta. Telefone/WhatsApp, endereço base, consumo do veículo e preferências ficam no aparelho e/ou na planilha do próprio usuário, quando conectada. O desenvolvedor não recebe os dados clínicos das contas atuais.</li>
+      <li><strong>Dados Clínicos e Administrativos Inseridos pelo Profissional:</strong> Cadastro de pacientes, agendamentos, evoluções clínicas (incluindo sinais vitais como PA, FC e SpO₂) e controle financeiro. Finalidade: gestão exclusiva do consultório/atendimentos do profissional controlador dos dados (LGPD Art. 7º e Art. 11).</li>
+      <li><strong>Exames e Documentos Anexados:</strong> armazenados somente no aparelho (IndexedDB local). Não são enviados à planilha nem aos backups; são apagados ao excluir o paciente ou a conta.</li>
+      <li><strong>Localização (Opcional):</strong> Utilizada apenas quando o usuário solicita check-in com coordenadas ou cálculo de rotas, sem rastreamento em segundo plano.</li>
+      <li><strong>Serviços de Terceiros:</strong> Google Drive/Sheets/Calendar e Google Play Billing para as funções contratadas; Google Maps (contas antigas) ou OpenStreetMap/Nominatim e OSRM (contas atuais) para cálculo de rotas; ViaCEP para preenchimento de endereço por CEP. Esses serviços recebem apenas os dados necessários para a consulta solicitada e não são usados para publicidade.</li>
+      <li><strong>Métricas Agregadas e Anonimizadas (LGPD Art. 12):</strong> Contadores diários estritamente anônimos de acessos e contas criadas para monitoramento de estabilidade, sem coleta de IPs ou dados pessoais/clínicos.</li>
+    </ul>
+
+    <h2>2. Armazenamento, Isolamento e Segurança</h2>
+    <p>Nas contas atuais, a planilha é criada e controlada diretamente na conta Google do profissional (escopo <code>drive.file</code>), e o desenvolvedor não tem acesso aos dados clínicos. Em contas legadas, os dados permanecem em planilha isolada vinculada ao ambiente do desenvolvedor até a migração assistida. Cada conta é identificada por um token opaco e protegida por PIN de 6 dígitos com limitação de tentativas. Toda a comunicação utiliza HTTPS/TLS. O PIN nunca é salvo em texto puro. O aplicativo Android desativa o backup automático do armazenamento local de dados clínicos.</p>
+
+    <h2>3. Responsabilidade Profissional e LGPD (Lei nº 13.709/2018)</h2>
+    <p>O profissional de fisioterapia usuário do FisioFlow atua como <strong>Controlador</strong> dos dados de seus pacientes, sendo responsável pelo sigilo profissional (COFFITO/CREFITO), coleta de consentimento/TCLE e guarda legal dos prontuários. O FisioFlow atua exclusivamente como ferramenta tecnológica de apoio.</p>
+
+    <h2>4. Assinaturas (Planos Free e Premium — Sem Propagandas)</h2>
+    <p>O aplicativo não exibe anúncios em nenhum plano. Oferece um plano gratuito (Free) com limite de até <strong>10 pacientes ativos</strong> e recursos essenciais liberados, e um plano pago opcional (<strong>FisioFlow Premium</strong>: R$ 29,90/mês ou R$ 304,98/ano com 15% de desconto) com pacientes ilimitados e funcionalidades avançadas. No aplicativo Android distribuído pela Google Play Store, assinaturas são processadas exclusivamente via <strong>Google Play Billing</strong>; o FisioFlow não coleta nem armazena números de cartão de crédito. A exclusão da conta não cancela automaticamente a assinatura Google Play — para interromper a cobrança, cancele em <strong>Play Store &gt; Assinaturas</strong>.</p>
+
+    <h2 id="exclusao">5. Exclusão de Conta e Dados (Direito do Titular — LGPD Art. 18)</h2>
+    <div class="danger-callout">
+      <strong>Como excluir sua conta e seus dados a qualquer momento:</strong>
+      <ol style="margin:8px 0 0;padding-left:20px;">
+        <li>Abra o aplicativo <strong>FisioFlow</strong> e faça login com seu e-mail e PIN de 6 dígitos.</li>
+        <li>Toque no ícone de <strong>Configurações (⚙)</strong> no canto superior direito.</li>
+        <li>Role até a seção <strong>Segurança do Aparelho &amp; Direitos LGPD</strong>.</li>
+        <li>Toque em <strong>Excluir Minha Conta &amp; Desvincular Planilha (LGPD)</strong>, informe seu PIN de 6 dígitos e, se desejar, marque a opção para enviar sua planilha do Google Drive para a Lixeira.</li>
+      </ol>
+      <p style="margin:10px 0 0;font-size:13px;">A exclusão remove imediatamente o vínculo da conta, os dados locais do aparelho e os exames/documentos anexados. Em contas atuais, a planilha do seu Google Drive só é movida para a Lixeira se você marcar a opção; caso contrário, ela permanece na sua conta Google sob o seu controle. Em contas antigas (beta), a planilha legada sob controle do desenvolvedor é sempre enviada para a Lixeira. A exclusão não cancela assinaturas do Google Play.</p>
+      <p style="margin:10px 0 0;font-size:13px;">Caso não consiga acessar o app, solicite a exclusão assistida pelo <a href="https://docs.google.com/forms/d/e/1FAIpQLSeExwQLLXY9nAI6n32576JQa5Oe_PEftQVVt5DUeYVUiAxKNA/viewform" target="_blank" rel="noopener noreferrer" style="color:#B5542E;font-weight:700;">formulário oficial (Fale com o Desenvolvedor)</a>, informando o e-mail cadastrado e que deseja a exclusão da conta.</p>
+    </div>
+
+    <h2>6. Aviso Médico</h2>
+    <p>O FisioFlow é um software de organização clínica e prontuário voltado a fisioterapeutas habilitados. O aplicativo não fornece diagnósticos médicos automatizados, prescrições ou aconselhamento clínico a pacientes.</p>
+
+    <h2>7. Contato e Canal de Privacidade</h2>
+    <p>Dúvidas sobre privacidade, LGPD ou solicitações relacionadas aos seus dados podem ser enviadas pelo canal <a href="https://docs.google.com/forms/d/e/1FAIpQLSeExwQLLXY9nAI6n32576JQa5Oe_PEftQVVt5DUeYVUiAxKNA/viewform" target="_blank" rel="noopener noreferrer" style="color:#B5542E;font-weight:700;">Fale com o Desenvolvedor</a>, disponível no aplicativo FisioFlow.</p>
+
+    <a class="btn" href="atendimentos.html">← Voltar para o FisioFlow</a>
+  </div>
+</div>
+</body>
+</html>

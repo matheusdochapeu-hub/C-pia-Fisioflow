@@ -15,3 +15,13 @@ yarn-error.log*
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Android Studio / TWA Build & Chaves de Assinatura (NUNCA commitar keystore!)
+.idea/
+*.jks
+*.keystore
+android-twa/keystore.properties
+android-twa/local.properties
+android-twa/.gradle/
+android-twa/build/
+android-twa/app/build/

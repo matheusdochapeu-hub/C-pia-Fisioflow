@@ -1,7 +1,7 @@
 {
-  "name": "Fisioflow · Gestão para Fisioterapia",
-  "short_name": "Fisioflow",
-  "description": "Fisioflow — Aplicativo PWA para gestão de atendimentos, prontuários CREFITO e controle financeiro de fisioterapia.",
+  "name": "FisioFlow · Gestão para Fisioterapia",
+  "short_name": "FisioFlow",
+  "description": "FisioFlow — Aplicativo PWA para gestão de atendimentos, prontuários CREFITO e controle financeiro de fisioterapia.",
   "lang": "pt-BR",
   "dir": "ltr",
   "id": "./",

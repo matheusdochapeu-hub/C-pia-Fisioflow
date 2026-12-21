@@ -13,7 +13,17 @@
 
 O **FisioFlow** é um aplicativo mobile-first (Progressive Web App - PWA) desenvolvido para solucionar os desafios da rotina de profissionais de fisioterapia (atendimento domiciliar e consultório): cadastro de pacientes, prontuários e evoluções clínicas em conformidade com o CREFITO, agendamento de sessões com cálculo inteligente de rotas e combustível, e gestão financeira completa com recibos e relatórios em PDF.
 
-Todos os dados ficam armazenados de forma **gratuita, segura e privada** na própria planilha do Google Sheets do usuário via Google Apps Script, dispensando servidores pagos ou bancos de dados complexos.
+Os dados clínicos ficam armazenados de forma **gratuita, segura e privada** no aparelho do profissional e, nas contas atuais, em uma planilha criada diretamente no **Google Drive do próprio usuário** (escopo `drive.file`). O Apps Script mantém apenas metadados de conta e atende contas antigas durante a migração assistida.
+
+---
+
+## 💰 Planos e Google Play Store
+
+- **Free:** até **10 pacientes ativos**, prontuário CREFITO, agenda mensal, Google Agenda, evoluções com SpO₂, recibos em PDF e backup — sem anúncios.
+- **Premium:** pacientes ilimitados, agenda Dia/Semana/Mês, agendamento em lote, rotas, gráficos de sinais vitais, editor de PDFs, relatórios completos e personalização da aba inicial.
+- **Preços:** R$ 29,90/mês ou R$ 304,98/ano (15% OFF), cobrados via **Google Play Billing** no app Android.
+- A exclusão da conta **não cancela** a assinatura; o usuário deve gerenciar em *Play Store > Assinaturas*.
+- Checklist de publicação, textos da loja e assets: [`PLAY_STORE_CHECKLIST.md`](PLAY_STORE_CHECKLIST.md) e `playstore-assets/`.
 
 ---
 
@@ -35,7 +45,7 @@ Todos os dados ficam armazenados de forma **gratuita, segura e privada** na pró
 ### 2. 📝 Evoluções Clínicas & Prontuários
 - Registro estruturado: Sinais vitais (PA, FC), Estado clínico geral e Condutas fisioterapêuticas aplicadas.
 - Feed cronológico com multi-filtros combináveis (por paciente, mês/ano, período de datas e busca por queixa ou conduta).
-- **Exportação de Prontuários em PDF**: cabeçalho profissional, assinatura/carimbo digital e marca d'água elegante.
+- **Exportação de Prontuários em PDF**: cabeçalho profissional, assinatura/carimbo digital e fundo limpo.
 - Backup local (JSON/CSV) e restauração em lote (*bulk import*).
 
 ### 3. 🚗 Agenda Inteligente & Assistente de Rotas
@@ -61,8 +71,8 @@ Todos os dados ficam armazenados de forma **gratuita, segura e privada** na pró
   - Calendário interativo com marcação dos dias trabalhados.
 
 ### 5. ☕ "Me pague um café" (Pix) & 💬 "Fale com o Desenvolvedor"
-- **Me pague um café**: botão presente no topo da aplicação e no rodapé das configurações, abrindo modal com QR Code Pix oficial estilizado e botão de cópia rápida da chave Pix (payload EMV/BR Code) para apoiar o desenvolvedor.
-- **Fale com o desenvolvedor**: botão para canal direto de feedback, dúvidas e sugestões integrado via formulário oficial com modal embutido.
+- **Me pague um café**: botão no rodapé do app abrindo modal com QR Code Pix e cópia rápida da chave para apoiar o desenvolvedor. É ocultado automaticamente no app distribuído pela Google Play Store.
+- **Fale com o desenvolvedor**: canal de feedback, dúvidas e sugestões via formulário oficial com modal embutido.
 
 ---
 
@@ -70,20 +80,19 @@ Todos os dados ficam armazenados de forma **gratuita, segura e privada** na pró
 
 O FisioFlow foi desenhado para que qualquer fisioterapeuta possa começar a usar **em menos de 10 segundos**, sem precisar entender nada de programação, Google Apps Script ou APIs:
 
-1. **Primeiro Acesso em 1 Clique (ou Modo Demonstração)**:
+1. **Primeiro Acesso em 4 passos (ou Modo Demonstração)**:
    - O fisioterapeuta abre o link do app no celular ou computador.
-   - Pode clicar diretamente em **"🎯 Testar primeiro no Modo Demonstração"** para navegar imediatamente com dados fictícios.
-   - Para criar seu ambiente de produção: preenche **Nome completo**, **E-mail do Google (Gmail)**, **CREFITO/CPF** (opcional) e **Endereço Base / Consultório**.
-   - Clica em **"🚀 Começar Agora (Criar Minha Planilha Grátis)"**.
-2. **Criação e Compartilhamento Automático no Google Drive**:
-   - O backend cria instantaneamente uma planilha dedicada exclusiva para esse profissional (`FisioFlow — Dra. [Nome]`).
-   - Compartilha a planilha diretamente com o e-mail do Gmail informado como **Editor** — o fisioterapeuta pode abrir o Google Drive dele e ver a planilha em "Compartilhados comigo".
+   - Pode testar primeiro no **Modo Demonstração**, com dados fictícios salvos apenas no aparelho.
+   - Para criar sua conta: informa **e-mail Google**, **PIN de 6 dígitos**, **Nome profissional**, **CREFITO/CPF**, **Telefone/WhatsApp** e, opcionalmente, **endereço base**.
+2. **Planilha no seu próprio Google Drive**:
+   - Depois de criar a conta, o app pede autorização mínima `drive.file` e cria a planilha `FisioFlow — [Nome]` diretamente na conta Google do profissional.
+   - O desenvolvedor não recebe essa planilha. Contas antigas podem migrar os dados com 1 toque; ao concluir, a planilha legada é enviada para a Lixeira.
 3. **Persistência de Configurações no Google Sheets**:
    - Todos os dados da aba de Configurações (dados profissionais, endereço do consultório, consumo do carro) são sincronizados em uma aba dedicada `Configuracao` da planilha.
-4. **Google Agenda Integrada (1-Clique OAuth & Live iCal Feed)**:
-   - **Conexão em 1 Clique (Google OAuth v3)**: com apenas um toque no botão *"Conectar Minha Google Agenda"*, os agendamentos, reagendamentos, cancelamentos e períodos de férias são enviados e sincronizados diretamente com o Google Calendar do celular do profissional, sem necessidade de compartilhar calendários ou configurações manuais.
-   - **Feed ao Vivo (iCal / .ics)**: link de assinatura privada permanente para sincronizar com Google Agenda, Apple Calendar (iPhone/Mac) ou Outlook com atualizações contínuas.
-   - **Abertura Direta do Dia**: o botão *"📅 Google Agenda"* no card de agendamento abre diretamente o dia correspondente no aplicativo oficial do Google Agenda.
+4. **Google Agenda Integrada**:
+   - **Conexão OAuth**: agendamentos, reagendamentos, cancelamentos e períodos de férias são sincronizados diretamente com o Google Calendar do profissional, sem compartilhar calendários.
+   - **Feed iCal (.ics)**: disponível para contas compatíveis/legadas, com URL de assinatura privada.
+   - **Abertura Direta do Dia**: o botão *"📅 Google Agenda"* no card de agendamento abre o dia correspondente no app oficial do Google Agenda.
 5. **Link Direto nas Configurações**:
    - Em **Configurações ⚙️**, o profissional tem o botão **"📊 Abrir Minha Planilha no Google Drive ↗"** para auditar, imprimir ou exportar seus dados a qualquer momento.
 6. **✨ Modo Demonstração**:
@@ -96,9 +105,9 @@ O FisioFlow foi desenhado para que qualquer fisioterapeuta possa começar a usar
 Para você, desenvolvedor/administrador, gerenciar o FisioFlow para centenas de profissionais:
 
 * O arquivo [`Code.gs`](Code.gs) possui inteligência **multi-inquilino** (*multi-tenant*):
-  - Mantém uma aba central chamada `_Usuarios` com o controle de todos os fisioterapeutas cadastrados, links das planilhas, datas de criação e último acesso.
-  - Cada fisioterapeuta possui uma planilha completamente isolada e privada no Google Drive, com abas dedicadas (`Atendimentos`, `Pacientes`, `Evolucoes`, `Exercicios`, `Rotinas`, `Agendamentos` e `Configuracao`).
-  - Você só precisa implantar o `Code.gs` **uma única vez** no seu Google Drive como App da Web (`Executar como: Eu`, `Acesso: Qualquer pessoa`).
+  - Mantém uma aba central chamada `_Usuarios` com metadados das contas (token opaco, e-mail, documento, hash do PIN, plano e vínculo do Drive), sem armazenar dados clínicos de contas atuais.
+  - Cada fisioterapeuta possui uma planilha isolada (`Pacientes`, `Atendimentos`, `Evolucoes`, `Agendamentos` e `Configuracao`), criada e controlada na própria conta Google do profissional no modo `user_drive`.
+  - O `Code.gs` é implantado **uma única vez** como App da Web (`Executar como: Eu`, `Acesso: Qualquer pessoa`), atuando como API de autenticação/metadados e compatibilidade com contas antigas.
 
 ---
 
@@ -127,9 +136,13 @@ node --test test/*.test.js
 ├── Code.gs                 # Backend Google Apps Script (API REST/RPC multi-tenant)
 ├── index.html              # Ponto de entrada e redirecionamento inicial
 ├── manifest.json           # Manifesto PWA com metadados e ícones
-├── sw.js                   # Service Worker para cache e funcionamento offline (v4)
+├── sw.js                   # Service Worker para cache e funcionamento offline (v97)
 ├── package.json            # Configurações do projeto e scripts de teste
 ├── icons/                  # Ícones do aplicativo e QR Code Pix oficial
+├── privacidade.html        # Política de Privacidade/LGPD e exclusão de conta
+├── PLAY_STORE_CHECKLIST.md # Checklist de publicação na Google Play
+├── android-twa/            # Projeto Android Trusted Web Activity (Play Billing)
+├── playstore-assets/       # Ícone e Feature Graphic para a ficha da loja
 ├── test/                   # Testes unitários automatizados
 ├── scripts/                # Biblioteca QR Code e scripts de build
 └── MEMORIA_ATUALIZACOES.md # Histórico técnico de lançamentos e versões
@@ -137,24 +150,27 @@ node --test test/*.test.js
 
 ---
 
-## 🔒 Privacidade Absoluta, Sigilo Profissional e LGPD
+## 🔒 Privacidade, Sigilo Profissional e LGPD
 
 O FisioFlow foi desenhado sob o princípio de **Privacy by Design** e em estrita conformidade com a **Lei Geral de Proteção de Dados (Lei nº 13.709/2018)** e o **Código de Ética e Deontologia da Fisioterapia (Resoluções COFFITO/CREFITO)**:
 
-### 1. 🛡️ Garantia de Não-Acesso pelos Desenvolvedores
-- **Os desenvolvedores do FisioFlow NÃO têm acesso, não visualizam, não armazenam cópias e NUNCA acessarão ou comercializarão nenhum dado pessoal ou clínico dos seus pacientes.**
-- Todo prontuário, anotação de evolução, sinal vital (PA/FC), hipótese diagnóstica (CID) e registro financeiro pertence única e exclusivamente ao fisioterapeuta responsável e ao paciente titular.
+### 1. 🛡️ Acesso aos Dados pelos Desenvolvedores
+- Nas **contas atuais**, o desenvolvedor não acessa, não visualiza e não armazena cópias dos dados clínicos dos pacientes.
+- **Contas criadas na versão beta anterior** podem manter uma planilha legada sob controle do desenvolvedor até concluir a migração assistida para o próprio Google Drive; depois da migração, a cópia legada é enviada para a Lixeira. A política pública detalha esse fluxo em [`privacidade.html`](privacidade.html).
+- Todo prontuário, evolução, sinal vital, hipótese diagnóstica e registro financeiro pertencem ao fisioterapeuta responsável e ao paciente titular.
 
 ### 2. 📁 Armazenamento Descentralizado no Google Drive do Usuário
-- Cada profissional possui sua **própria planilha isolada no Google Sheets** (`FisioFlow — Dra. [Nome]`), compartilhada diretamente com seu e-mail do Gmail com permissão de Editor.
-- Não existem servidores ou bancos de dados intermediários sob custódia de terceiros retendo fichas médicas ou dados de saúde.
+- Nas contas atuais, cada profissional possui sua **própria planilha isolada no Google Sheets** (`FisioFlow — [Nome]`), criada com autorização `drive.file` diretamente na conta Google dele.
+- O servidor central mantém apenas metadados de conta e métricas agregadas, não fichas médicas ou dados financeiros de pacientes das contas atuais.
+- Exames/documentos anexados ficam apenas no aparelho (IndexedDB local) e não são enviados à planilha nem ao backup.
 
 ### 3. ⚙️ Sincronização da Aba `Configuracao` na Planilha
 - Todas as preferências inseridas na aba de **Configurações** (Nome Profissional, Registro CREFITO, Contato, Endereço Base / Consultório, Consumo do Veículo Km/L e Preço da Gasolina) são gravadas automaticamente na aba `Configuracao` da planilha privada do usuário, garantindo portabilidade e sincronização entre múltiplos dispositivos.
 
 ### 4. ⚖️ Direitos do Titular (Artigos 17 e 18 da LGPD)
-- **Portabilidade Total**: A qualquer momento, o profissional pode exportar o banco de dados completo em formatos universais (`.json` ou `.csv`) diretamente pela tela de Configurações.
-- **Direito de Revogação e Exclusão**: Como a planilha fica no Google Drive do usuário, ele tem autonomia plena para revogar acessos ou excluir permanentemente a planilha quando desejar.
+- **Portabilidade**: o `.json` guarda cadastros, evoluções e agendamentos; o `.csv` exporta os lançamentos financeiros. Anexos de exames/documentos não entram nos backups.
+- **Direito de Revogação e Exclusão**: a conta pode ser excluída em Configurações, com confirmação do PIN. Isso remove o vínculo, os dados locais e os anexos; a planilha do Drive pessoal só é movida para a Lixeira se o usuário marcar a opção. A exclusão não cancela automaticamente assinaturas do Google Play.
+- **Detalhes completos:** [`privacidade.html`](privacidade.html).
 
 ---
 

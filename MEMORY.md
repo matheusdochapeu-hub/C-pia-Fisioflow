@@ -87,3 +87,47 @@ A interface é composta por 5 abas com proporção uniforme de 20%, sem quebra d
   - Passo de assinatura destacado como etapa inicial no onboarding (`setupScreen`) e abertura automática do modal de inclusão da agenda após criação da planilha.
   - Botões de apoio ("Me pague um café", "Fale com o desenvolvedor" e "LGPD & Privacidade") removidos do topo e da área de setup, permanecendo exclusivamente no rodapé (`<footer>`) no final do aplicativo.
   - Validação via suíte de testes com 92 testes passando (100% de sucesso). Cache do service worker atualizado para `fisioflow-v37`.
+
+---
+
+## [2026-12-21 20:25] - Revisão de segurança, bugs e UX para publicação na Google Play
+
+> Esta seção prevalece sobre descrições antigas deste arquivo (ex.: "5 abas com Check-in", aceitação de `email` no `doGet`, cache v37).
+
+### Estado atual
+- PWA publicado via **GitHub Pages** em `/C-pia-Fisioflow/`; TWA em `android-twa/` com Play Billing e checklist em `PLAY_STORE_CHECKLIST.md`.
+- Contas novas usam `storageMode: user_drive`: planilha criada no **próprio Google Drive** do profissional via `drive.file`. O backend central guarda metadados em `_Usuarios` e atende contas legadas na migração.
+- Free = até 10 pacientes ativos. Premium via Google Play: R$ 29,90/mês ou R$ 304,98/ano (15% OFF).
+- 4 abas: Agenda, Pacientes, Evoluções e Financeiro (sem aba Check-in). Service Worker `fisioflow-v97`. Suíte atual: **181 testes** passando.
+
+### Segurança e LGPD corrigidos
+- **Autopromoção bloqueada:** `confirm_legacy_migration` só aceita conta legada com migração pendente; `link_user_drive_sheet` não pula a migração de conta legada. Planilha legada vai para a Lixeira ao migrar e ao excluir a conta.
+- **Ações externas autenticadas:** `calc_routes_batch` e `test_calendar` exigem token `usuarioId`; rotas exigem plano Premium e têm limite de pares. Em `user_drive`, endereços de pacientes vão apenas ao OpenStreetMap/OSRM, nunca ao servidor central.
+- **Bulk import compatível com Free:** respeita limite de 10 ativos, deduplica pacientes, valida nomes, sanitiza fórmulas e bloqueia arquivar/reativar no Free. `update_patient` bloqueia arquivar/reativar em conta Free.
+- **iCal seguro:** `escapeIcsText_` escapa `\\`, `,`, `;` e quebras de linha, impedindo injeção de linhas/eventos no feed `.ics`.
+- **Backup sem credenciais:** o JSON exporta somente perfil não sensível (sem `usuarioId`, `playPurchaseToken` ou `scriptUrl`); CSV neutraliza fórmulas. Anexos não entram no backup.
+- **Limpeza local completa:** sair/excluir conta limpa `localStorage`, `sessionStorage` e o IndexedDB de exames/documentos; excluir paciente remove seus anexos.
+- **Plano Play x servidor:** `planBase` (servidor) é mantido separado de `playSku` (assinatura Google Play no aparelho). O `purchaseToken` não é persistido. A checagem de assinatura cancelada limpa o entitlement local.
+- **Detecção TWA:** não usa mais a mera presença de `getDigitalGoodsService` (Edge/Chrome expõem isso no web). Usa `source=playstore`, `twa=1` ou referrer `android-app://`.
+- **Modo Dev:** simulador de plano atua somente no Modo Demonstração; senha não é aceita em querystring (`?dev=`); acesso continua por 5 toques + senha.
+- **Hardening:** jsPDF com SRI; `<meta name="referrer">`; `allowBackup="false"` no Android; remoção de e-mail pessoal do `Code.gs` (lista configurável por `FISIOFLOW_FORBIDDEN_CALENDARS`).
+- **Pendências de infraestrutura:** GitHub Pages ignora `_headers` (CSP meta continua ativa, mas HSTS/X-Frame-Options exigem hospedagem com headers); a validação server-side do `purchaseToken` da Google Play ainda precisa de configuração (hoje o entitlement é confirmado no aparelho via Digital Goods API).
+
+### UX corrigido
+- Modal Premium no celular: CTA exibido antes da comparação completa; preços em 2 colunas; CTA web direciona ao app Android (Google Play); TWA mostra assinar/restaurar; usuário Premium Google Play vê "Gerenciar assinatura".
+- Texto de plano em Configurações corrigido (10 pacientes e benefícios corretos).
+- Abas em telas ≤400px priorizam rótulos (ícones ocultos) para "Evoluções" não truncar.
+- Removida a duplicidade do CTA de paciente; FAB oculto apenas em Evoluções, que já tem CTA inline no topo.
+- Banner do Drive mostra alterações não sincronizadas, avisa falha de sincronização e pede escolha em conflito local x Drive.
+- Confirmações de saída/exclusão avisam sobre anexos locais, planilha e assinatura Google Play. Dica de onboarding e textos de privacidade atualizados.
+- Play Store: assets, ícone adaptativo, `targetSdk 36`, `signingConfigs`, `.nojekyll` e orientação de `assetlinks.json` na raiz do host.
+
+### Validação
+- `node --test test/*.test.js`: **181 testes / 46 suítes, 0 falhas**.
+- Novos testes cobrem: autopromoção bloqueada, migração legada/Lixeira, bulk_import/limite/fórmula/arquivar, auth de rotas/agenda, backup/CSV, plano Play/`planBase`, simulador Dev restrito e escape iCal.
+
+### Regras aprendidas
+- Sempre manter `planBase` (servidor) separado de `playSku` (Google Play); nunca sobrescrever plano Play com o `account_status` Free.
+- Exclusão LGPD exige limpar `localStorage` + `sessionStorage` + IndexedDB + planilha legada.
+- Ação com custo externo (Maps/Agenda) precisa de token e plano no servidor, não só gate de UI.
+- Planilha legada não pode permanecer no Drive do desenvolvedor após migração ou exclusão.

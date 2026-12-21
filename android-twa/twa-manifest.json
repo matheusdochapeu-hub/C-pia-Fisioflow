@@ -1,0 +1,46 @@
+{
+  "packageId": "io.github.matheusdochapeu_hub.fisioflow",
+  "host": "matheusdochapeu-hub.github.io",
+  "name": "FisioFlow · Gestão para Fisioterapia",
+  "launcherName": "FisioFlow",
+  "display": "standalone",
+  "themeColor": "#B5542E",
+  "themeColorDark": "#8F3F20",
+  "navigationColor": "#FBF3EC",
+  "navigationColorDark": "#2F241D",
+  "navigationDividerColor": "#E8D8C8",
+  "navigationDividerColorDark": "#2F241D",
+  "backgroundColor": "#FBF3EC",
+  "enableNotifications": true,
+  "startUrl": "/C-pia-Fisioflow/atendimentos.html?source=playstore",
+  "iconUrl": "https://matheusdochapeu-hub.github.io/C-pia-Fisioflow/icons/icon-512.png?v=63",
+  "maskableIconUrl": "https://matheusdochapeu-hub.github.io/C-pia-Fisioflow/icons/icon-maskable-512.png?v=63",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./fisioflow-upload.keystore",
+    "alias": "fisioflow"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "fisioflow-twa",
+  "webManifestUrl": "https://matheusdochapeu-hub.github.io/C-pia-Fisioflow/manifest.json",
+  "fallbackType": "customtabs",
+  "features": {
+    "playBilling": {
+      "enabled": true
+    },
+    "locationDelegation": {
+      "enabled": true
+    }
+  },
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://matheusdochapeu-hub.github.io/C-pia-Fisioflow/",
+  "minSdkVersion": 23,
+  "orientation": "any"
+}

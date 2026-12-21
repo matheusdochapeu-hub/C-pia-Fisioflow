@@ -46,12 +46,41 @@ function ensureHeaders_(sheet, expectedHeaders) {
 var _currentSS_ = null;
 var _activeResolvedUserId_ = '';
 var _activeResolvedHasPin_ = false;
+var _activeResolvedPlan_ = 'free';
+var _activeResolvedPlanUntil_ = '';
+var FREE_PLAN_MAX_ACTIVE_PATIENTS = 10;
 var SHEET_USUARIOS = '_Usuarios';
-var USUARIOS_HEADERS = ['UsuarioId', 'Email', 'Nome', 'Documento', 'SpreadsheetId', 'SpreadsheetUrl', 'CriadoEm', 'UltimoAcesso', 'PinHash'];
+var USUARIOS_HEADERS = [
+  'UsuarioId', 'Email', 'Nome', 'Documento', 'SpreadsheetId', 'SpreadsheetUrl',
+  'CriadoEm', 'UltimoAcesso', 'PinHash', 'Plano', 'PlanoAte',
+  'DriveStorageMode', 'UserDriveSheetId', 'LegacySheetId', 'MigrationStatus'
+];
 var SHEET_METRICAS = '_Metricas';
 var METRICAS_DAILY_HEADERS = ['Data', 'AcessosApp', 'AcessosCadastrados', 'NovosCadastros', 'ExclusoesLGPD'];
 var _lastCreatedNewTenant_ = false;
 var _lastMetricsRefreshMs_ = 0;
+
+function normalizeUserPlan_(rawPlan, rawPlanUntil) {
+  var p = String(rawPlan || 'free').trim().toLowerCase();
+  var untilStr = '';
+  if (rawPlanUntil) {
+    if (Object.prototype.toString.call(rawPlanUntil) === '[object Date]' && !isNaN(rawPlanUntil.getTime())) {
+      untilStr = rawPlanUntil.toISOString().slice(0, 10);
+    } else {
+      untilStr = String(rawPlanUntil).trim();
+    }
+  }
+  if (p !== 'pro') {
+    return { plan: 'free', planUntil: '' };
+  }
+  if (untilStr) {
+    var expMs = Date.parse(untilStr.length === 10 ? (untilStr + 'T23:59:59Z') : untilStr);
+    if (!isNaN(expMs) && expMs < Date.now()) {
+      return { plan: 'free', planUntil: untilStr };
+    }
+  }
+  return { plan: 'pro', planUntil: untilStr };
+}
 
 function getMasterTimeZone_(ss) {
   try {
@@ -271,9 +300,111 @@ function onOpen() {
     SpreadsheetApp.getUi()
       .createMenu('📊 Métricas & Admin')
       .addItem('🔄 Atualizar Aba _Metricas Agora', 'atualizarMetricasMatriz')
+      .addItem('⭐ Marcar Usuários Existentes como Premium (Pioneiros)', 'marcarUsuariosExistentesComoPro')
       .addItem('📁 Organizar Planilhas na Pasta Oficial', 'organizarELimparPlanilhasFisioFlow')
       .addToUi();
   } catch (e) {}
+}
+
+/**
+ * Marca todas as contas já cadastradas na aba "_Usuarios" como Premium (Pioneiros),
+ * preservando o plano "pro" vitalício e marcando planilhas legadas como pendentes de migração
+ * para o Google Drive pessoal de cada profissional.
+ */
+function marcarUsuariosExistentesComoPro() {
+  var masterSs = SpreadsheetApp.getActiveSpreadsheet();
+  if (!masterSs) return { updated: 0 };
+  var uSheet = masterSs.getSheetByName(SHEET_USUARIOS);
+  if (!uSheet || uSheet.getLastRow() <= 1) return { updated: 0 };
+  ensureHeaders_(uSheet, USUARIOS_HEADERS);
+  var rows = uSheet.getDataRange().getValues();
+  var updated = 0;
+  for (var i = 1; i < rows.length; i++) {
+    var uid = String(rows[i][0] || '').trim();
+    var em = String(rows[i][1] || '').trim();
+    if (!uid && !em) continue;
+    var curPlan = String(rows[i][9] || '').trim().toLowerCase();
+    var curSheetId = String(rows[i][4] || '').trim();
+    var curUserDriveId = String(rows[i][12] || '').trim();
+    var curLegacyId = String(rows[i][13] || '').trim();
+    var curMig = String(rows[i][14] || '').trim();
+    var changed = false;
+    if (curPlan !== 'pro') {
+      uSheet.getRange(i + 1, 10).setValue('pro');
+      changed = true;
+    }
+    if (curSheetId && !curUserDriveId && curMig !== 'migrated') {
+      if (!curLegacyId) uSheet.getRange(i + 1, 14).setValue(curSheetId);
+      if (!curMig) uSheet.getRange(i + 1, 15).setValue('pending');
+      if (!String(rows[i][11] || '').trim()) uSheet.getRange(i + 1, 12).setValue('legacy_master');
+      changed = true;
+    }
+    if (changed) updated++;
+  }
+  try { SpreadsheetApp.flush(); } catch (eF) {}
+  try {
+    SpreadsheetApp.getUi().alert('⭐ Pronto! ' + updated + ' usuário(s) existente(s) marcados como Premium (Pioneiros).');
+  } catch (eUi) {}
+  return { updated: updated };
+}
+
+function getOrCreateMasterUsersSheet_() {
+  var masterSs = null;
+  try { masterSs = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+  if (!masterSs) return null;
+  var uSheet = masterSs.getSheetByName(SHEET_USUARIOS);
+  if (!uSheet) {
+    uSheet = masterSs.insertSheet(SHEET_USUARIOS);
+    uSheet.appendRow(USUARIOS_HEADERS);
+    uSheet.setFrozenRows(1);
+  } else {
+    ensureHeaders_(uSheet, USUARIOS_HEADERS);
+  }
+  return uSheet;
+}
+
+function findMasterUserRow_(uSheet, usuarioId, email, allowEmailLookup) {
+  if (!uSheet) return null;
+  var data = uSheet.getDataRange().getValues();
+  var normUid = String(usuarioId || '').trim().toLowerCase();
+  var normEmail = String(email || '').trim().toLowerCase();
+  if (normUid) {
+    for (var i = 1; i < data.length; i++) {
+      if (String(data[i][0] || '').trim().toLowerCase() === normUid) {
+        return { rowIdx: i + 1, row: data[i], matchedByExactUid: true };
+      }
+    }
+  }
+  if (allowEmailLookup && normEmail) {
+    for (var j = 1; j < data.length; j++) {
+      if (String(data[j][1] || '').trim().toLowerCase() === normEmail) {
+        return { rowIdx: j + 1, row: data[j], matchedByExactUid: false };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Autentica um token opaco usuarioId para ações que não abrem a planilha do tenant
+ * (ex.: rotas no Google Maps). Retorna null se a conta não existir.
+ */
+function getAuthorizedPlanUser_(usuarioId) {
+  var targetUid = String(usuarioId || '').trim().toLowerCase();
+  if (!targetUid) return null;
+  var masterSs = null;
+  try { masterSs = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+  if (!masterSs) return null;
+  var uSheet = masterSs.getSheetByName(SHEET_USUARIOS);
+  if (!uSheet) return null;
+  var rec = findMasterUserRow_(uSheet, targetUid, '', false);
+  if (!rec) return null;
+  var planInfo = normalizeUserPlan_(rec.row[9], rec.row[10]);
+  return {
+    usuarioId: String(rec.row[0] || '').trim(),
+    plan: planInfo.plan,
+    planUntil: planInfo.planUntil
+  };
 }
 
 function sanitizeSpreadsheetCell_(val) {
@@ -501,10 +632,11 @@ function hashAccessPin_(pin, salt) {
   }
   return hex;
 }
-var DRIVE_USERS_FOLDER_NAME = 'FisioFlow - Planilhas de Usuários';
+var DRIVE_USERS_FOLDER_NAME = 'FisioFlow App - Planilhas de Usuários';
 var DRIVE_ORPHANS_SUBFOLDER_NAME = '_Duplicadas_Revisar';
-var PROP_USERS_FOLDER_ID = 'FISIOFLOW_USERS_FOLDER_ID';
-var DEFAULT_USERS_ROOT_FOLDER_ID = '15KQib53SsZE-Se-MIfu1SmNSsIVZ8Q1J';
+var PROP_USERS_FOLDER_ID = 'FISIOFLOW_APP_USERS_FOLDER_ID';
+var PROP_USERS_ROOT_FOLDER_ID = 'FISIOFLOW_USERS_ROOT_FOLDER_ID';
+var DEFAULT_USERS_ROOT_FOLDER_ID = '';
 
 function getActiveOrTargetSpreadsheet_() {
   if (_currentSS_) return _currentSS_;
@@ -525,8 +657,9 @@ function getOrCreateUsersDriveFolder_() {
   try { props = PropertiesService.getScriptProperties(); } catch(e){}
 
   try {
-    if (DEFAULT_USERS_ROOT_FOLDER_ID) {
-      var rootFolder = DriveApp.getFolderById(DEFAULT_USERS_ROOT_FOLDER_ID);
+    var configuredRootId = DEFAULT_USERS_ROOT_FOLDER_ID || (props ? String(props.getProperty(PROP_USERS_ROOT_FOLDER_ID) || '').trim() : '');
+    if (configuredRootId) {
+      var rootFolder = DriveApp.getFolderById(configuredRootId);
       if (rootFolder && !rootFolder.isTrashed()) {
         if (typeof rootFolder.getFoldersByName === 'function') {
           var subIt = rootFolder.getFoldersByName(DRIVE_USERS_FOLDER_NAME);
@@ -614,7 +747,7 @@ function isSpreadsheetEmptyOfUserData_(ss) {
 }
 
 /**
- * Ferramenta de manutenção (execute 1 vez no editor do Apps Script pela conta matheusrodrigues1917@usp.br):
+ * Ferramenta de manutenção (execute 1 vez no editor do Apps Script pela conta administradora do projeto):
  * 1. Garante/cria a pasta "FisioFlow - Planilhas de Usuários" no Drive.
  * 2. Move todas as planilhas válidas registradas em "_Usuarios" para dentro dessa pasta.
  * 3. Deduplica eventuais linhas repetidas em "_Usuarios".
@@ -743,9 +876,12 @@ function organizarELimparPlanilhasFisioFlow() {
 function resolveSpreadsheet_(usuarioId, meta, options) {
   _activeResolvedUserId_ = '';
   _activeResolvedHasPin_ = false;
+  _activeResolvedPlan_ = 'free';
+  _activeResolvedPlanUntil_ = '';
   _lastCreatedNewTenant_ = false;
   var allowCreate = !!(options && options.allowCreate);
   var allowEmailLookup = !!(options && options.allowEmailLookup);
+  var onlyNew = !!(options && options.onlyNew);
   var masterSs = null;
   try { masterSs = SpreadsheetApp.getActiveSpreadsheet(); } catch(e){}
   if (!masterSs) return null;
@@ -789,6 +925,8 @@ function resolveSpreadsheet_(usuarioId, meta, options) {
   var foundSheetId = '';
   var foundRowUid = '';
   var foundPinHash = '';
+  var foundPlan = 'free';
+  var foundPlanUntil = '';
   var matchedByExactUid = false;
 
   // Passo 1: sempre tenta match exato pelo token opaco usuarioId
@@ -800,6 +938,8 @@ function resolveSpreadsheet_(usuarioId, meta, options) {
         foundSheetId = String(data[i][4] || '').trim();
         foundRowUid = String(data[i][0] || '').trim();
         foundPinHash = String(data[i][8] || '').trim();
+        foundPlan = String(data[i][9] || 'free').trim();
+        foundPlanUntil = data[i][10] || '';
         matchedByExactUid = true;
         break;
       }
@@ -815,6 +955,8 @@ function resolveSpreadsheet_(usuarioId, meta, options) {
         foundSheetId = String(data[j][4] || '').trim();
         foundRowUid = String(data[j][0] || '').trim();
         foundPinHash = String(data[j][8] || '').trim();
+        foundPlan = String(data[j][9] || 'free').trim();
+        foundPlanUntil = data[j][10] || '';
         matchedByExactUid = false;
         break;
       }
@@ -822,6 +964,11 @@ function resolveSpreadsheet_(usuarioId, meta, options) {
   }
 
   if (foundRowIdx > 0) {
+    // No modo explícito "Primeiro Acesso" (onlyNew), impede colisão com e-mail já cadastrado
+    if (onlyNew && !matchedByExactUid) {
+      throw new Error('EMAIL_ALREADY_EXISTS:Este e-mail já possui uma conta cadastrada no FisioFlow. Use a opção Login para entrar com sua senha de 6 dígitos.');
+    }
+
     // Se encontrou pelo e-mail (novo dispositivo) e a conta tem PIN configurado, exige validação do PIN com rate-limit
     if (allowEmailLookup && !matchedByExactUid && foundPinHash) {
       var lockScope = email || foundRowUid;
@@ -851,8 +998,11 @@ function resolveSpreadsheet_(usuarioId, meta, options) {
       } catch(eUpPin){}
     }
 
+    var resolvedPlanInfo = normalizeUserPlan_(foundPlan, foundPlanUntil);
     _activeResolvedUserId_ = foundRowUid;
     _activeResolvedHasPin_ = !!foundPinHash;
+    _activeResolvedPlan_ = resolvedPlanInfo.plan;
+    _activeResolvedPlanUntil_ = resolvedPlanInfo.planUntil;
   }
 
   if (foundRowIdx > 0 && foundSheetId) {
@@ -918,7 +1068,7 @@ function resolveSpreadsheet_(usuarioId, meta, options) {
 
   // PASSO CRÍTICO: grava o vínculo em "_Usuarios" IMEDIATAMENTE após criar a planilha (antes de abas/compartilhamento)
   if (foundRowIdx > 0) {
-    uSheet.getRange(foundRowIdx, 1, 1, 9).setValues([[
+    uSheet.getRange(foundRowIdx, 1, 1, 11).setValues([[
       actualId,
       email || String(data[foundRowIdx - 1][1] || ''),
       nome || String(data[foundRowIdx - 1][2] || ''),
@@ -927,10 +1077,12 @@ function resolveSpreadsheet_(usuarioId, meta, options) {
       newSheetUrl,
       data[foundRowIdx - 1][6] || now,
       now,
-      newPinHash
+      newPinHash,
+      _activeResolvedPlan_ || 'free',
+      _activeResolvedPlanUntil_ || ''
     ]]);
   } else {
-    uSheet.appendRow([actualId, email, nome, doc, newSheetId, newSheetUrl, now, now, newPinHash]);
+    uSheet.appendRow([actualId, email, nome, doc, newSheetId, newSheetUrl, now, now, newPinHash, 'free', '']);
   }
   try { SpreadsheetApp.flush(); } catch(eFlush){}
 
@@ -1338,7 +1490,20 @@ var _resolvedCalendarCache = {};
 function isForbiddenDevCalendar_(calOrEmail) {
   if (!calOrEmail) return false;
   var em = (typeof calOrEmail === 'string' ? calOrEmail : (calOrEmail.getId ? calOrEmail.getId() : '')).toLowerCase();
-  return em.indexOf('matheusrodrigues1917@usp.br') !== -1 || em.indexOf('@usp.br') !== -1;
+  // Nunca grava dados clínicos em agendas institucionais usadas pela conta de desenvolvimento.
+  if (em.indexOf('@usp.br') !== -1) return true;
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var extra = props ? String(props.getProperty('FISIOFLOW_FORBIDDEN_CALENDARS') || '') : '';
+    if (extra) {
+      var blocked = extra.split(',');
+      for (var i = 0; i < blocked.length; i++) {
+        var entry = String(blocked[i] || '').trim().toLowerCase();
+        if (entry && em.indexOf(entry) !== -1) return true;
+      }
+    }
+  } catch (e) {}
+  return false;
 }
 
 function getPatientCalendarColorId_(patientIdOrName) {
@@ -1825,6 +1990,15 @@ function formatIcsDateTime_(isoDate, timeStr) {
   return d + 'T' + hh + mm + '00';
 }
 
+/** Escapa texto para propriedades RFC 5545 (evita quebra de linha/injeção no feed .ics). */
+function escapeIcsText_(value) {
+  return String(value === undefined || value === null ? '' : value)
+    .replace(/\\/g, '\\\\')
+    .replace(/\r\n|\r|\n/g, '\\n')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,');
+}
+
 function buildIcsFeed_(items, usuarioId) {
   var lines = [
     'BEGIN:VCALENDAR',
@@ -1856,7 +2030,7 @@ function buildIcsFeed_(items, usuarioId) {
 
     var isBlock = it.PacienteID === '__BLOQUEIO__' || it.Status === 'Ausência' || it.Status === 'Férias' || it.Tipo === 'Bloqueio';
     var title = isBlock ? ('🏖️ ' + (it.PacienteNome || 'Férias / Ausência')) : (it.PacienteNome || 'Paciente');
-    var summary = title.replace(/[\r\n]+/g, ' ');
+    var summary = escapeIcsText_(title.replace(/[\r\n]+/g, ' '));
     var descLines = [];
     if (it.Observacao) descLines.push('Obs: ' + it.Observacao);
     if (it.Telefone) descLines.push('Telefone: ' + it.Telefone);
@@ -1864,15 +2038,15 @@ function buildIcsFeed_(items, usuarioId) {
     descLines.push('Sincronizado automaticamente pelo FisioFlow.');
 
     lines.push('BEGIN:VEVENT');
-    lines.push('UID:' + (it.ID || ('ag_' + Date.now())) + '@fisioflow');
+    lines.push('UID:' + String(it.ID || ('ag_' + Date.now())).replace(/[\r\n]+/g, '') + '@fisioflow');
     lines.push('DTSTAMP:' + nowIso);
     lines.push('DTSTART:' + dtStart);
     lines.push('DTEND:' + dtEnd);
     lines.push('SUMMARY:' + summary);
     if (it.Endereco) {
-      lines.push('LOCATION:' + String(it.Endereco).replace(/[\r\n]+/g, ', '));
+      lines.push('LOCATION:' + escapeIcsText_(String(it.Endereco).replace(/[\r\n]+/g, ', ')));
     }
-    lines.push('DESCRIPTION:' + descLines.join('\\n'));
+    lines.push('DESCRIPTION:' + descLines.map(escapeIcsText_).join('\\n'));
     lines.push('STATUS:CONFIRMED');
     lines.push('END:VEVENT');
   });
@@ -1901,6 +2075,44 @@ function doGet(e) {
       var icsFeed = buildIcsFeed_(activeAgendFeed, usuarioIdFeed);
       return ContentService.createTextOutput(icsFeed)
         .setMimeType(ContentService.MimeType.ICAL);
+    }
+
+    if (action === 'account_status') {
+      var uIdStatus = (e && e.parameter && e.parameter.usuarioId) || '';
+      var uSheetSt = getOrCreateMasterUsersSheet_();
+      var recSt = findMasterUserRow_(uSheetSt, uIdStatus, '', false);
+      if (!recSt) {
+        return ContentService.createTextOutput(JSON.stringify({
+          success: false,
+          needsRegistration: true,
+          error: 'Conta não localizada para este identificador.'
+        })).setMimeType(ContentService.MimeType.JSON);
+      }
+      var rSt = recSt.row;
+      var planSt = normalizeUserPlan_(rSt[9], rSt[10]);
+      var legIdSt = String(rSt[13] || rSt[4] || '').trim();
+      var udIdSt = String(rSt[12] || '').trim();
+      var migSt = String(rSt[14] || '').trim();
+      var modeSt = String(rSt[11] || (udIdSt ? 'user_drive' : (legIdSt ? 'legacy_master' : 'user_drive'))).trim();
+      var needsMigSt = !!(legIdSt && !udIdSt && migSt !== 'migrated');
+      try { uSheetSt.getRange(recSt.rowIdx, 8).setValue(new Date()); } catch (eUpdSt) {}
+      maybeRefreshMasterMetricsThrottled_(SpreadsheetApp.getActiveSpreadsheet());
+      return ContentService.createTextOutput(JSON.stringify({
+        success: true,
+        usuarioId: String(rSt[0] || '').trim(),
+        email: String(rSt[1] || '').trim(),
+        nome: String(rSt[2] || '').trim(),
+        documento: String(rSt[3] || '').trim(),
+        hasPin: !!String(rSt[8] || '').trim(),
+        plan: planSt.plan,
+        planUntil: planSt.planUntil,
+        freePatientLimit: FREE_PLAN_MAX_ACTIVE_PATIENTS,
+        storageMode: modeSt,
+        userDriveSheetId: udIdSt,
+        spreadsheetUrl: String(rSt[5] || '').trim(),
+        needsMigration: needsMigSt,
+        migrationStatus: migSt || (needsMigSt ? 'pending' : 'none')
+      })).setMimeType(ContentService.MimeType.JSON);
     }
 
     var usuarioId = (e && e.parameter && e.parameter.usuarioId) || '';
@@ -1933,6 +2145,9 @@ function doGet(e) {
       success: true,
       usuarioId: _activeResolvedUserId_ || usuarioId,
       hasPin: _activeResolvedHasPin_,
+      plan: _activeResolvedPlan_ || 'free',
+      planUntil: _activeResolvedPlanUntil_ || '',
+      freePatientLimit: FREE_PLAN_MAX_ACTIVE_PATIENTS,
       spreadsheetUrl: targetSs ? targetSs.getUrl() : '',
       configuracao: getConfigObject_(),
       atendimentos: sheetToObjects_(getAtendSheet_()),
@@ -1970,7 +2185,21 @@ function doPost(e) {
 
   /* ---------- Ações de leitura / cálculo externo (executam sem lock de escrita na planilha) ---------- */
   if (body.action === 'calc_routes_batch') {
-    var pairs = Array.isArray(body.pairs) ? body.pairs : [];
+    // Protege a cota do Google Maps: exige token válido e plano Premium.
+    var routeUser = getAuthorizedPlanUser_(body.usuarioId || '');
+    if (!routeUser) {
+      result.success = false;
+      result.code = 'AUTH_REQUIRED';
+      result.error = 'Sessão não reconhecida. Faça login novamente para calcular rotas.';
+      return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+    }
+    if (routeUser.plan !== 'pro') {
+      result.success = false;
+      result.code = 'PLAN_REQUIRED';
+      result.error = 'O Assistente de Rotas é um recurso do FisioFlow Premium.';
+      return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+    }
+    var pairs = Array.isArray(body.pairs) ? body.pairs.slice(0, 100) : [];
     var routesOut = {};
     for (var rIdx = 0; rIdx < pairs.length; rIdx++) {
       var pair = pairs[rIdx];
@@ -2008,6 +2237,12 @@ function doPost(e) {
   }
 
   if (body.action === 'test_calendar') {
+    if (!getAuthorizedPlanUser_(body.usuarioId || '')) {
+      result.success = false;
+      result.code = 'AUTH_REQUIRED';
+      result.error = 'Sessão não reconhecida. Faça login novamente para testar a agenda.';
+      return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+    }
     var resolvedTest = resolveUserCalendar_(body.calendarId);
     if (!resolvedTest.cal) {
       result.success = false;
@@ -2235,12 +2470,358 @@ function doPost(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
 
+    /* ---------- Registro/Login em Modo Drive do Usuário (ZERO planilha criada no Drive do dev) ---------- */
+    if (body.action === 'register_user' && String(body.storageMode || '').trim().toLowerCase() === 'user_drive') {
+      var uSheetUd = getOrCreateMasterUsersSheet_();
+      if (!uSheetUd) {
+        result.success = false;
+        result.error = 'Planilha matriz indisponível no momento.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+      var udEmail = String(body.email || body.calendarId || '').trim().toLowerCase();
+      var udNome = String(body.nome || body.providerName || '').trim();
+      var udDoc = String(body.documento || body.providerDoc || '').trim();
+      var udRawPin = normalizeAccessPin_(body.pin);
+      var udRawUid = String(body.usuarioId || '').trim();
+      var udOnlyExisting = !!body.onlyExisting;
+      var udOnlyNew = !!body.onlyNew;
+
+      if (!udEmail || udEmail.indexOf('@') === -1) {
+        result.success = false;
+        result.error = 'Informe um e-mail válido do Google.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+
+      var existingRec = findMasterUserRow_(uSheetUd, udRawUid, udEmail, true);
+      if (existingRec) {
+        if (udOnlyNew && !existingRec.matchedByExactUid) {
+          throw new Error('EMAIL_ALREADY_EXISTS:Este e-mail já possui uma conta cadastrada no FisioFlow. Use a opção Login para entrar com sua senha de 6 dígitos.');
+        }
+        var er = existingRec.row;
+        var erUid = String(er[0] || '').trim();
+        var erPinHash = String(er[8] || '').trim();
+        if (!existingRec.matchedByExactUid && erPinHash) {
+          var udLockScope = udEmail || erUid;
+          assertPinNotLocked_(udLockScope);
+          if (!udRawPin) {
+            throw new Error('PIN_REQUIRED:Esta conta é protegida por PIN. Informe seu PIN de acesso.');
+          }
+          if (hashAccessPin_(udRawPin, erUid) !== erPinHash) {
+            var failCntUd = recordPinFailure_(udLockScope);
+            if (failCntUd >= PIN_MAX_ATTEMPTS) {
+              throw new Error('PIN_LOCKED:Muitas tentativas incorretas de PIN. Por segurança, aguarde 15 minutos antes de tentar novamente.');
+            }
+            throw new Error('PIN_INVALID:PIN incorreto. Verifique sua senha de 6 dígitos e tente novamente.');
+          }
+          resetPinFailures_(udLockScope);
+        } else if (!erPinHash && udRawPin) {
+          if (!isValidAccessPin_(udRawPin)) {
+            throw new Error('PIN_INVALID:O PIN de acesso deve conter exatamente 6 dígitos numéricos.');
+          }
+          erPinHash = hashAccessPin_(udRawPin, erUid);
+          try { uSheetUd.getRange(existingRec.rowIdx, 9).setValue(erPinHash); } catch (eUpdP) {}
+        }
+
+        // Detecta usuário pioneiro (tinha planilha legada no Drive antigo) -> libera Premium vitalício e sinaliza migração
+        var erLegacySheetId = String(er[13] || er[4] || '').trim();
+        var erUserDriveId = String(er[12] || '').trim();
+        var erMigStatus = String(er[14] || '').trim();
+        var erNeedsMigration = !!(erLegacySheetId && !erUserDriveId && erMigStatus !== 'migrated');
+        var erRawPlan = String(er[9] || '').trim().toLowerCase();
+        var erRawPlanUntil = er[10] || '';
+        if (erNeedsMigration && erRawPlan !== 'pro') {
+          erRawPlan = 'pro';
+          erRawPlanUntil = '';
+          try {
+            uSheetUd.getRange(existingRec.rowIdx, 10, 1, 2).setValues([['pro', '']]);
+            if (!String(er[13] || '').trim()) uSheetUd.getRange(existingRec.rowIdx, 14).setValue(erLegacySheetId);
+            if (!erMigStatus) uSheetUd.getRange(existingRec.rowIdx, 15).setValue('pending');
+          } catch (eFound) {}
+        }
+        try { uSheetUd.getRange(existingRec.rowIdx, 8).setValue(new Date()); } catch (eAcc) {}
+        var resolvedUdPlan = normalizeUserPlan_(erRawPlan || 'free', erRawPlanUntil);
+        result.usuarioId = erUid;
+        result.hasPin = !!erPinHash;
+        result.plan = resolvedUdPlan.plan;
+        result.planUntil = resolvedUdPlan.planUntil;
+        result.freePatientLimit = FREE_PLAN_MAX_ACTIVE_PATIENTS;
+        result.storageMode = erUserDriveId ? 'user_drive' : (erNeedsMigration ? 'legacy_master' : 'user_drive');
+        result.userDriveSheetId = erUserDriveId;
+        result.spreadsheetUrl = String(er[5] || '').trim();
+        result.needsMigration = erNeedsMigration;
+        result.migrationStatus = erMigStatus || (erNeedsMigration ? 'pending' : 'none');
+        result.isFoundingUser = !!(erLegacySheetId);
+        result.config = {
+          NomeProfissional: String(er[2] || udNome || '').trim(),
+          Documento: String(er[3] || udDoc || '').trim(),
+          EmailGoogle: String(er[1] || udEmail || '').trim()
+        };
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+
+      if (udOnlyExisting) {
+        result.success = false;
+        result.needsRegistration = true;
+        result.error = 'Nenhuma conta encontrada para este e-mail. Confira a digitação ou toque em "Primeiro acesso" para criar sua conta.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+
+      if (!isValidAccessPin_(udRawPin)) {
+        throw new Error('PIN_INVALID:O PIN de acesso deve conter exatamente 6 dígitos numéricos.');
+      }
+      var newUdUid = (udRawUid && udRawUid.indexOf('@') === -1) ? udRawUid : generateSecureUsuarioId_();
+      var newUdPinHash = hashAccessPin_(udRawPin, newUdUid);
+      var nowUd = new Date();
+      // Grava APENAS metadados leves de conta (Nome, Email, Documento, PinHash, Plano=free) — ZERO planilha no Drive do dev!
+      uSheetUd.appendRow([
+        newUdUid, udEmail, udNome, udDoc, '', '',
+        nowUd, nowUd, newUdPinHash, 'free', '',
+        'user_drive', '', '', 'none'
+      ]);
+      try { SpreadsheetApp.flush(); } catch (eFlushUd) {}
+      try { updateMasterMetrics_(SpreadsheetApp.getActiveSpreadsheet(), { novosCadastros: 1 }); } catch (eMetUd) {}
+      result.usuarioId = newUdUid;
+      result.hasPin = true;
+      result.plan = 'free';
+      result.planUntil = '';
+      result.freePatientLimit = FREE_PLAN_MAX_ACTIVE_PATIENTS;
+      result.storageMode = 'user_drive';
+      result.userDriveSheetId = '';
+      result.spreadsheetUrl = '';
+      result.needsDriveSetup = true;
+      result.needsMigration = false;
+      result.migrationStatus = 'none';
+      result.config = {
+        NomeProfissional: udNome,
+        Documento: udDoc,
+        EmailGoogle: udEmail,
+        Telefone: String(body.contato || body.telefone || '').trim(),
+        EnderecoBase: String(body.enderecoBase || body.homeAddress || '').trim(),
+        ConsumoKmL: String(body.carKmPerLiter || '12'),
+        PrecoGasolina: String(body.gasPrice || '5.80')
+      };
+      return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    /* ---------- Vincular Planilha Criada no Google Drive Pessoal do Usuário ---------- */
+    if (body.action === 'link_user_drive_sheet') {
+      var uSheetLnk = getOrCreateMasterUsersSheet_();
+      var recLnk = findMasterUserRow_(uSheetLnk, body.usuarioId || '', '', false);
+      if (!recLnk) {
+        result.success = false;
+        result.needsRegistration = true;
+        result.error = 'Conta não localizada para vincular planilha do Drive.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+      var legacyLinkId = String(recLnk.row[13] || recLnk.row[4] || '').trim();
+      var userDriveLinkId = String(recLnk.row[12] || '').trim();
+      var migrationLinkStatus = String(recLnk.row[14] || '').trim();
+      if (legacyLinkId && !userDriveLinkId && migrationLinkStatus !== 'migrated') {
+        result.success = false;
+        result.error = 'Sua conta antiga precisa concluir a migração assistida para o seu Google Drive antes de vincular uma nova planilha.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+      var newUdSheetId = String(body.userDriveSheetId || '').trim();
+      var newUdSheetUrl = String(body.spreadsheetUrl || (newUdSheetId ? ('https://docs.google.com/spreadsheets/d/' + newUdSheetId + '/edit') : '')).trim();
+      if (!newUdSheetId) {
+        result.success = false;
+        result.error = 'ID da planilha do Google Drive não informado.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+      uSheetLnk.getRange(recLnk.rowIdx, 6).setValue(newUdSheetUrl);
+      uSheetLnk.getRange(recLnk.rowIdx, 8).setValue(new Date());
+      uSheetLnk.getRange(recLnk.rowIdx, 12, 1, 2).setValues([['user_drive', newUdSheetId]]);
+      try { SpreadsheetApp.flush(); } catch (eFlLnk) {}
+      result.storageMode = 'user_drive';
+      result.userDriveSheetId = newUdSheetId;
+      result.spreadsheetUrl = newUdSheetUrl;
+      return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    /* ---------- Exportar Dados Legados para Migração ao Drive Pessoal do Usuário ---------- */
+    if (body.action === 'export_legacy_data') {
+      var uSheetExp = getOrCreateMasterUsersSheet_();
+      var recExp = findMasterUserRow_(uSheetExp, body.usuarioId || '', '', false);
+      if (!recExp) {
+        result.success = false;
+        result.needsRegistration = true;
+        result.error = 'Conta não localizada para migração.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+      var legIdExp = String(recExp.row[13] || recExp.row[4] || '').trim();
+      if (!legIdExp) {
+        result.success = false;
+        result.error = 'Nenhuma planilha legada encontrada para migrar nesta conta.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+      var legSs = SpreadsheetApp.openById(legIdExp);
+      var prevExpSs = _currentSS_;
+      _currentSS_ = legSs;
+      try {
+        var expPac = sheetToObjects_(getPacSheet_()).filter(function(p) {
+          return !isInvalidPatientName_(p.Nome) && !isInvalidOptionalName_(p.NomeFantasia);
+        });
+        var expAtend = sheetToObjects_(getAtendSheet_());
+        var expEvo = sheetToObjects_(getEvoSheet_());
+        var expAgend = sheetToObjects_(getAgendSheet_()).filter(function(a) { return a && a.ID && a.Data; });
+        var expCfg = getConfigObject_();
+        result.legacySpreadsheetId = legIdExp;
+        result.configuracao = expCfg;
+        result.pacientes = expPac;
+        result.atendimentos = expAtend;
+        result.evolucoes = expEvo;
+        result.agendamentos = expAgend;
+        result.counts = {
+          pacientes: expPac.length,
+          atendimentos: expAtend.length,
+          evolucoes: expEvo.length,
+          agendamentos: expAgend.length
+        };
+      } finally {
+        _currentSS_ = prevExpSs;
+      }
+      return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    /* ---------- Confirmar Conclusão da Migração para o Drive do Usuário ---------- */
+    if (body.action === 'confirm_legacy_migration') {
+      var uSheetMig = getOrCreateMasterUsersSheet_();
+      var recMig = findMasterUserRow_(uSheetMig, body.usuarioId || '', '', false);
+      if (!recMig) {
+        result.success = false;
+        result.needsRegistration = true;
+        result.error = 'Conta não localizada para confirmar migração.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+      var migNewSheetId = String(body.userDriveSheetId || '').trim();
+      var migNewSheetUrl = String(body.spreadsheetUrl || (migNewSheetId ? ('https://docs.google.com/spreadsheets/d/' + migNewSheetId + '/edit') : '')).trim();
+      if (!migNewSheetId) {
+        result.success = false;
+        result.error = 'Informe o ID da nova planilha criada no seu Google Drive.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+      var oldLegId = String(recMig.row[13] || recMig.row[4] || '').trim();
+      var migUserDriveId = String(recMig.row[12] || '').trim();
+      var migStatusAtual = String(recMig.row[14] || '').trim();
+      // Só contas legadas com migração pendente podem concluir a migração e receber o Premium Pioneiro.
+      // Isso impede que uma conta Free nova chame o endpoint diretamente e se autopromova.
+      if (!oldLegId || migUserDriveId || migStatusAtual === 'migrated') {
+        result.success = false;
+        result.error = 'Esta conta não possui migração pendente. O Premium Pioneiro é liberado apenas para contas antigas durante a migração para o seu Google Drive.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+      // Desvincula a planilha antiga do ponteiro ativo, preserva LegacySheetId para auditoria, ativa Premium Pioneiro e marca migrated
+      uSheetMig.getRange(recMig.rowIdx, 5, 1, 2).setValues([['', migNewSheetUrl]]);
+      uSheetMig.getRange(recMig.rowIdx, 8).setValue(new Date());
+      uSheetMig.getRange(recMig.rowIdx, 10, 1, 2).setValues([['pro', '']]);
+      uSheetMig.getRange(recMig.rowIdx, 12, 1, 4).setValues([['user_drive', migNewSheetId, oldLegId, 'migrated']]);
+      try { SpreadsheetApp.flush(); } catch (eFlMig) {}
+      // Após copiar os dados para o Drive do próprio usuário, a cópia legada não deve permanecer acessível ao desenvolvedor.
+      var legacyTrashOk = false;
+      if (oldLegId && oldLegId !== migNewSheetId) {
+        try {
+          var oldLegFile = DriveApp.getFileById(oldLegId);
+          if (oldLegFile && !oldLegFile.isTrashed()) {
+            oldLegFile.setTrashed(true);
+            legacyTrashOk = true;
+          }
+        } catch (eMigTrash) {}
+      }
+      result.legacySheetTrashed = legacyTrashOk;
+      result.migrated = true;
+      result.plan = 'pro';
+      result.storageMode = 'user_drive';
+      result.userDriveSheetId = migNewSheetId;
+      result.spreadsheetUrl = migNewSheetUrl;
+      result.migrationStatus = 'migrated';
+      return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    /* ---------- Atualização de PIN / Exclusão LGPD / Ativação de Plano (compatível com user_drive sem planilha no Drive do dev) ---------- */
+    if (body.action === 'update_pin' || body.action === 'delete_account' || body.action === 'activate_plan_purchase') {
+      var uSheetAcct = getOrCreateMasterUsersSheet_();
+      var recAcct = findMasterUserRow_(uSheetAcct, body.usuarioId || '', '', false);
+      if (recAcct && !String(recAcct.row[4] || '').trim()) {
+        var acctRowIdx = recAcct.rowIdx;
+        var acctCanonicalUid = String(recAcct.row[0] || '').trim();
+        var acctSavedHash = String(recAcct.row[8] || '').trim();
+        if (body.action === 'update_pin') {
+          var newPinUd = normalizeAccessPin_(body.newPin || body.pin);
+          var curPinUd = normalizeAccessPin_(body.currentPin);
+          if (!isValidAccessPin_(newPinUd)) {
+            result.success = false;
+            result.error = 'O PIN de acesso deve conter exatamente 6 dígitos numéricos.';
+            return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+          }
+          if (acctSavedHash) {
+            assertPinNotLocked_(acctCanonicalUid);
+            if (!curPinUd || hashAccessPin_(curPinUd, acctCanonicalUid) !== acctSavedHash) {
+              recordPinFailure_(acctCanonicalUid);
+              result.success = false;
+              result.requiresPin = true;
+              result.error = 'PIN atual incorreto. Informe o PIN atual para alterá-lo.';
+              return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+            }
+            resetPinFailures_(acctCanonicalUid);
+          }
+          uSheetAcct.getRange(acctRowIdx, 9).setValue(hashAccessPin_(newPinUd, acctCanonicalUid));
+          try { SpreadsheetApp.flush(); } catch (eP1) {}
+          result.hasPin = true;
+          result.message = 'PIN de acesso salvo com sucesso!';
+          return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+        }
+        if (body.action === 'delete_account') {
+          var delPinUd = normalizeAccessPin_(body.pin || body.currentPin);
+          if (acctSavedHash) {
+            assertPinNotLocked_(acctCanonicalUid);
+            if (!delPinUd || hashAccessPin_(delPinUd, acctCanonicalUid) !== acctSavedHash) {
+              recordPinFailure_(acctCanonicalUid);
+              result.success = false;
+              result.requiresPin = true;
+              result.error = 'PIN incorreto. Confirme seu PIN atual para excluir a conta.';
+              return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+            }
+            resetPinFailures_(acctCanonicalUid);
+          }
+          uSheetAcct.deleteRow(acctRowIdx);
+          try { SpreadsheetApp.flush(); } catch (eD1) {}
+          try { updateMasterMetrics_(SpreadsheetApp.getActiveSpreadsheet(), { exclusoesLgpd: 1 }); } catch (eM1) {}
+          result.deleted = true;
+          result.spreadsheetTrashed = false;
+          result.message = 'Conta desvinculada com sucesso conforme LGPD. Sua planilha pessoal no Google Drive permanece sob seu controle.';
+          return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+        }
+        if (body.action === 'activate_plan_purchase') {
+          var expSecUd = '';
+          try {
+            var pSecUd = PropertiesService.getScriptProperties();
+            expSecUd = String((pSecUd && pSecUd.getProperty('FISIOFLOW_BILLING_SECRET')) || '').trim();
+          } catch (eS1) {}
+          var provSecUd = String(body.billingSecret || '').trim();
+          if (!expSecUd || !provSecUd || provSecUd !== expSecUd) {
+            result.success = false;
+            result.error = 'Assinatura não autorizada: requer validação segura de compra no servidor.';
+            return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+          }
+          var tPlanUd = String(body.plan || 'pro').trim().toLowerCase() === 'pro' ? 'pro' : 'free';
+          var tUntilUd = String(body.planUntil || '').trim();
+          uSheetAcct.getRange(acctRowIdx, 10, 1, 2).setValues([[tPlanUd, tUntilUd]]);
+          try { SpreadsheetApp.flush(); } catch (ePl1) {}
+          result.plan = tPlanUd;
+          result.planUntil = tUntilUd;
+          return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+        }
+      }
+    }
+
     var isRegisterAction = (body.action === 'register_user');
     var onlyExisting = !!(isRegisterAction && body.onlyExisting);
+    var onlyNew = !!(isRegisterAction && body.onlyNew);
     var usuarioId = isRegisterAction ? (body.usuarioId || body.email || '') : (body.usuarioId || '');
     var targetSs = resolveSpreadsheet_(usuarioId, body, {
       allowCreate: isRegisterAction && !onlyExisting,
-      allowEmailLookup: isRegisterAction
+      allowEmailLookup: isRegisterAction,
+      onlyNew: onlyNew
     });
     if (!targetSs) {
       result.success = false;
@@ -2354,7 +2935,9 @@ function doPost(e) {
           .setMimeType(ContentService.MimeType.JSON);
       }
       var trashedOk = false;
-      if (body.trashSpreadsheet === true && delSheetId) {
+      // A planilha legada fica no Drive do desenvolvedor; na exclusão da conta ela deve ser removida sempre (LGPD),
+      // independentemente da opção pensada para a planilha pessoal do usuário no modo user_drive.
+      if (delSheetId) {
         try {
           DriveApp.getFileById(delSheetId).setTrashed(true);
           trashedOk = true;
@@ -2374,6 +2957,9 @@ function doPost(e) {
     if (body.action === 'register_user') {
       result.usuarioId = _activeResolvedUserId_ || usuarioId;
       result.hasPin = _activeResolvedHasPin_;
+      result.plan = _activeResolvedPlan_ || 'free';
+      result.planUntil = _activeResolvedPlanUntil_ || '';
+      result.freePatientLimit = FREE_PLAN_MAX_ACTIVE_PATIENTS;
       result.spreadsheetId = _currentSS_.getId();
       result.spreadsheetUrl = _currentSS_.getUrl();
       result.usersFolderName = DRIVE_USERS_FOLDER_NAME;
@@ -2394,6 +2980,54 @@ function doPost(e) {
         updateMasterMetrics_(SpreadsheetApp.getActiveSpreadsheet(), _lastCreatedNewTenant_ ? { novosCadastros: 1 } : null);
       } catch (eMetReg) {}
       result.config = getConfigObject_();
+      return ContentService.createTextOutput(JSON.stringify(result))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    /* ---------- Ativação Server-Verified de Plano Pro (Play Billing / Webhook) ---------- */
+    if (body.action === 'activate_plan_purchase') {
+      var expectedSecret = '';
+      try {
+        var propsPlan = PropertiesService.getScriptProperties();
+        expectedSecret = String((propsPlan && propsPlan.getProperty('FISIOFLOW_BILLING_SECRET')) || '').trim();
+      } catch (eSec) {}
+      var providedSecret = String(body.billingSecret || '').trim();
+      if (!expectedSecret || !providedSecret || providedSecret !== expectedSecret) {
+        result.success = false;
+        result.error = 'Assinatura não autorizada: requer validação segura de compra no servidor.';
+        return ContentService.createTextOutput(JSON.stringify(result))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      var targetPlanVal = String(body.plan || 'pro').trim().toLowerCase() === 'pro' ? 'pro' : 'free';
+      var targetPlanUntil = String(body.planUntil || '').trim();
+      var masterPlanSs = SpreadsheetApp.getActiveSpreadsheet();
+      var uSheetPlan = masterPlanSs && masterPlanSs.getSheetByName(SHEET_USUARIOS);
+      if (!uSheetPlan) {
+        result.success = false;
+        result.error = 'Tabela de usuários não localizada.';
+        return ContentService.createTextOutput(JSON.stringify(result))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      ensureHeaders_(uSheetPlan, USUARIOS_HEADERS);
+      var planRows = uSheetPlan.getDataRange().getValues();
+      var targetPlanUidLow = String(_activeResolvedUserId_ || usuarioId || '').trim().toLowerCase();
+      var planUpdated = false;
+      for (var pli = 1; pli < planRows.length; pli++) {
+        if (String(planRows[pli][0] || '').trim().toLowerCase() === targetPlanUidLow) {
+          uSheetPlan.getRange(pli + 1, 10, 1, 2).setValues([[targetPlanVal, targetPlanUntil]]);
+          try { SpreadsheetApp.flush(); } catch (ePlFlush) {}
+          planUpdated = true;
+          break;
+        }
+      }
+      if (!planUpdated) {
+        result.success = false;
+        result.error = 'Conta não localizada para atualizar plano.';
+        return ContentService.createTextOutput(JSON.stringify(result))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      result.plan = targetPlanVal;
+      result.planUntil = targetPlanUntil;
       return ContentService.createTextOutput(JSON.stringify(result))
         .setMimeType(ContentService.MimeType.JSON);
     }
@@ -2444,6 +3078,19 @@ function doPost(e) {
         result.success = false;
         result.error = 'Nome de paciente inválido: não é permitido cadastrar exercícios como pacientes.';
         return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+      if (_activeResolvedPlan_ !== 'pro' && String(body.arquivado || 'Não') !== 'Sim') {
+        var currentActivePacCount = sheetToObjects_(getPacSheet_()).filter(function(p) {
+          return p && p.ID && String(p.Arquivado || 'Não') !== 'Sim' && !isInvalidPatientName_(p.Nome);
+        }).length;
+        if (currentActivePacCount >= FREE_PLAN_MAX_ACTIVE_PATIENTS) {
+          result.success = false;
+          result.code = 'PLAN_LIMIT_REACHED';
+          result.plan = 'free';
+          result.limit = FREE_PLAN_MAX_ACTIVE_PATIENTS;
+          result.error = 'Limite de ' + FREE_PLAN_MAX_ACTIVE_PATIENTS + ' pacientes ativos atingido no plano Gratuito (Free). Faça upgrade para o FisioFlow Pro para cadastrar pacientes ilimitados.';
+          return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+        }
       }
       var newBdayRes = { birthdayEventId: '' };
       if (body.dataNascimento && String(body.arquivado || 'Não') !== 'Sim') {
@@ -2543,6 +3190,13 @@ function doPost(e) {
       var newBirthStr = pacFields.DataNascimento !== undefined ? String(pacFields.DataNascimento || '').trim() : oldBirthStr;
       var oldArchStr = String(existingPac.Arquivado || 'Não');
       var newArchStr = pacFields.Arquivado !== undefined ? String(pacFields.Arquivado || 'Não') : oldArchStr;
+      if (_activeResolvedPlan_ !== 'pro' && newArchStr !== oldArchStr) {
+        result.success = false;
+        result.code = 'PLAN_FEATURE_REQUIRED';
+        result.plan = 'free';
+        result.error = 'Arquivar e reativar pacientes é um recurso do FisioFlow Premium.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
       var oldDispPac = String(existingPac.NomeFantasia || existingPac.Nome || '').trim();
       var newDispPac = String((pacFields.NomeFantasia !== undefined ? pacFields.NomeFantasia : existingPac.NomeFantasia) || (pacFields.Nome !== undefined ? pacFields.Nome : existingPac.Nome) || '').trim();
       var existingBdayEvId = String(existingPac.BirthdayEventId || '').trim();
@@ -2911,58 +3565,106 @@ function doPost(e) {
 
     } else if (body.action === 'bulk_import') {
       var nowIso = new Date().toISOString();
+      var importedCounts = {
+        pacientes: 0,
+        atendimentos: 0,
+        evolucoes: 0,
+        agendamentos: 0,
+        exercicios: 0,
+        rotinas: 0
+      };
 
-      // 1. Pacientes
+      // 1. Pacientes (com validação, deduplicação e limite do plano Free)
       if (Array.isArray(body.pacientes) && body.pacientes.length > 0) {
-        var pRows = body.pacientes.map(function(p) {
-          return [
-            p.id,
-            p.nome,
-            p.telefone || '',
-            p.valorPadrao || '',
-            p.formaPagamento || '',
-            p.criadoEm || nowIso,
-            p.endereco || '',
-            p.bairro || '',
-            p.cidade || '',
-            p.dataNascimento || '',
-            p.contato02 || '',
-            p.documento || '',
-            p.tcle || '',
-            p.contrato || '',
-            p.frequenciaSemanal || '',
-            p.diagClinico || '',
-            p.diagFuncional || '',
-            p.objetivos || '',
-            p.arquivado || 'Não',
-            p.foto || '',
-            p.nomeFantasia || '',
-            p.oldNome || '',
-            p.reajusteData || '',
-            p.reajusteValor || '',
-            p.valorAnterior || '',
-            p.valorAnteriorAte || '',
-            p.responsavelPagamento || '',
-            p.responsavelCpf || '',
-            p.birthdayEventId || ''
-          ];
-        });
         var sP = getPacSheet_();
-        sP.getRange(sP.getLastRow() + 1, 1, pRows.length, PAC_HEADERS.length).setValues(pRows);
+        var existingPacRowsBulk = sP.getLastRow() > 0 ? sP.getDataRange().getValues() : [];
+        var existingPacIds = {};
+        var activeExistingBulk = 0;
+        for (var ep = 1; ep < existingPacRowsBulk.length; ep++) {
+          var epRow = existingPacRowsBulk[ep] || [];
+          var epId = String(epRow[0] || '').trim();
+          if (epId) existingPacIds[epId] = true;
+          if (epId && String(epRow[18] || 'Não') !== 'Sim' && !isInvalidPatientName_(epRow[1])) {
+            activeExistingBulk++;
+          }
+        }
+        var importedPacientes = [];
+        var seenImportPacIds = {};
+        for (var ip = 0; ip < body.pacientes.length; ip++) {
+          var pIn = body.pacientes[ip];
+          if (!pIn || !pIn.id) continue;
+          var pInId = String(pIn.id).trim();
+          if (!pInId || existingPacIds[pInId] || seenImportPacIds[pInId]) continue;
+          if (isInvalidPatientName_(pIn.nome) || isInvalidOptionalName_(pIn.nomeFantasia)) continue;
+          seenImportPacIds[pInId] = true;
+          importedPacientes.push(pIn);
+        }
+        var activeImported = importedPacientes.filter(function(p) {
+          return String(p.arquivado || 'Não') !== 'Sim';
+        }).length;
+        if (_activeResolvedPlan_ !== 'pro' && (activeExistingBulk + activeImported) > FREE_PLAN_MAX_ACTIVE_PATIENTS) {
+          result.success = false;
+          result.code = 'PLAN_LIMIT_REACHED';
+          result.plan = 'free';
+          result.limit = FREE_PLAN_MAX_ACTIVE_PATIENTS;
+          result.error = 'A restauração ultrapassa o limite de ' + FREE_PLAN_MAX_ACTIVE_PATIENTS +
+            ' pacientes ativos do plano Gratuito (Free). Migre para o FisioFlow Premium para importar pacientes ilimitados.';
+          return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+        }
+        if (importedPacientes.length > 0) {
+          var pRows = importedPacientes.map(function(p) {
+            return [
+              p.id,
+              p.nome,
+              p.telefone || '',
+              p.valorPadrao || '',
+              p.formaPagamento || '',
+              p.criadoEm || nowIso,
+              p.endereco || '',
+              p.bairro || '',
+              p.cidade || '',
+              p.dataNascimento || '',
+              p.contato02 || '',
+              p.documento || '',
+              p.tcle || '',
+              p.contrato || '',
+              p.frequenciaSemanal || '',
+              p.diagClinico || '',
+              p.diagFuncional || '',
+              p.objetivos || '',
+              p.arquivado || 'Não',
+              p.foto || '',
+              p.nomeFantasia || '',
+              p.oldNome || '',
+              p.reajusteData || '',
+              p.reajusteValor || '',
+              p.valorAnterior || '',
+              p.valorAnteriorAte || '',
+              p.responsavelPagamento || '',
+              p.responsavelCpf || '',
+              p.birthdayEventId || ''
+            ];
+          }).map(function(row) { return sanitizeRowCells_(row); });
+          sP.getRange(sP.getLastRow() + 1, 1, pRows.length, PAC_HEADERS.length).setValues(pRows);
+          importedCounts.pacientes = pRows.length;
+        }
       }
 
       // 2. Atendimentos
       if (Array.isArray(body.atendimentos) && body.atendimentos.length > 0) {
-        var aRows = body.atendimentos.map(function(a) {
+        var aRows = body.atendimentos.filter(function(a) { return a && a.id; }).map(function(a) {
           return [a.id, a.nome, a.data, a.hora || '', a.valor, a.status || 'Pendente', a.paymentDate || '', a.lat || '', a.lng || '', a.criadoEm || nowIso];
-        });
-        var sA = getAtendSheet_();
-        sA.getRange(sA.getLastRow() + 1, 1, aRows.length, ATEND_HEADERS.length).setValues(aRows);
+        }).map(function(row) { return sanitizeRowCells_(row); });
+        if (aRows.length > 0) {
+          var sA = getAtendSheet_();
+          sA.getRange(sA.getLastRow() + 1, 1, aRows.length, ATEND_HEADERS.length).setValues(aRows);
+          importedCounts.atendimentos = aRows.length;
+        }
       }
 
       // 3. Evoluções
       if (Array.isArray(body.evolucoes) && body.evolucoes.length > 0) {
-        var evoRows = body.evolucoes.map(function(ev) {
+        var evoRows = body.evolucoes.filter(function(ev) { return ev && ev.id; }).map(function(ev) {
           return [
             ev.id,
             ev.pacienteId || '',
@@ -2977,14 +3679,17 @@ function doPost(e) {
             ev.spo2 || '',
             ev.observacoes || ''
           ];
-        });
-        var sEvoSheet = getEvoSheet_();
-        sEvoSheet.getRange(sEvoSheet.getLastRow() + 1, 1, evoRows.length, EVO_HEADERS.length).setValues(evoRows);
+        }).map(function(row) { return sanitizeRowCells_(row); });
+        if (evoRows.length > 0) {
+          var sEvoSheet = getEvoSheet_();
+          sEvoSheet.getRange(sEvoSheet.getLastRow() + 1, 1, evoRows.length, EVO_HEADERS.length).setValues(evoRows);
+          importedCounts.evolucoes = evoRows.length;
+        }
       }
 
       // 4. Agendamentos
       if (Array.isArray(body.agendamentos) && body.agendamentos.length > 0) {
-        var agRows = body.agendamentos.map(function(ag) {
+        var agRows = body.agendamentos.filter(function(ag) { return ag && ag.id; }).map(function(ag) {
           return [
             ag.id,
             ag.pacienteId || '',
@@ -3000,19 +3705,15 @@ function doPost(e) {
             ag.atendimentoId || '',
             ag.criadoEm || nowIso
           ];
-        });
-        var sAgSheet = getAgendSheet_();
-        sAgSheet.getRange(sAgSheet.getLastRow() + 1, 1, agRows.length, AGEND_HEADERS.length).setValues(agRows);
+        }).map(function(row) { return sanitizeRowCells_(row); });
+        if (agRows.length > 0) {
+          var sAgSheet = getAgendSheet_();
+          sAgSheet.getRange(sAgSheet.getLastRow() + 1, 1, agRows.length, AGEND_HEADERS.length).setValues(agRows);
+          importedCounts.agendamentos = agRows.length;
+        }
       }
 
-      result.importedCounts = {
-        pacientes: (body.pacientes || []).length,
-        atendimentos: (body.atendimentos || []).length,
-        evolucoes: (body.evolucoes || []).length,
-        agendamentos: (body.agendamentos || []).length,
-        exercicios: 0,
-        rotinas: 0
-      };
+      result.importedCounts = importedCounts;
 
     } else {
       result.success = false;
@@ -3024,7 +3725,10 @@ function doPost(e) {
   } catch (err) {
     result.success = false;
     var errMsg = (err && err.message) ? String(err.message) : String(err);
-    if (errMsg.indexOf('PIN_LOCKED:') === 0) {
+    if (errMsg.indexOf('EMAIL_ALREADY_EXISTS:') === 0) {
+      result.emailAlreadyExists = true;
+      result.error = errMsg.replace(/^EMAIL_ALREADY_EXISTS:/, '');
+    } else if (errMsg.indexOf('PIN_LOCKED:') === 0) {
       result.requiresPin = true;
       result.locked = true;
       result.error = errMsg.replace(/^PIN_LOCKED:/, '');

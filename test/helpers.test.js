@@ -447,11 +447,14 @@ describe('Google Calendar Integration Helpers', () => {
     const mPad = codeGs.match(/function pad2_\([\s\S]*?\n}/);
     const mFmt = codeGs.match(/function formatIcsDateTime_\([\s\S]*?\n}/);
     const mParse = codeGs.match(/function parseScheduleDates_\([\s\S]*?\n}/);
+    const mEscIcs = codeGs.match(/function escapeIcsText_\([\s\S]*?\n}/);
+    assert.ok(mEscIcs, 'escapeIcsText_ exists in Code.gs');
 
     const pad2_ = new Function(`return (${mPad[0]})`)();
     const formatIcsDateTime_ = new Function('pad2_', `return (${mFmt[0]})`)(pad2_);
     const parseScheduleDates_ = new Function('pad2_', 'Utilities', `return (${mParse[0]})`)(pad2_, { parseDate: () => null });
-    const buildIcsFeed_ = new Function('pad2_', 'formatIcsDateTime_', 'parseScheduleDates_', `return (${mIcs[0]})`)(pad2_, formatIcsDateTime_, parseScheduleDates_);
+    const escapeIcsText_ = new Function(`return (${mEscIcs[0]})`)();
+    const buildIcsFeed_ = new Function('pad2_', 'formatIcsDateTime_', 'parseScheduleDates_', 'escapeIcsText_', `return (${mIcs[0]})`)(pad2_, formatIcsDateTime_, parseScheduleDates_, escapeIcsText_);
 
     const feed = buildIcsFeed_([
       {
@@ -475,6 +478,22 @@ describe('Google Calendar Integration Helpers', () => {
     assert.match(feed, /DTEND:20261110T145000/);
     assert.match(feed, /SUMMARY:Dona Maria/);
     assert.match(feed, /END:VCALENDAR/);
+
+    assert.equal(escapeIcsText_('a,b;c\\d\ne'), 'a\\,b\\;c\\\\d\\ne');
+    const unsafeFeed = buildIcsFeed_([
+      {
+        ID: 'ag_inj\r\nUID:evil',
+        PacienteNome: 'Dona Maria\r\nBEGIN:VEVENT',
+        Data: '2026-11-10',
+        Hora: '14:00',
+        DuracaoMin: 50,
+        Observacao: 'Obs\r\nUID:fake, x; y',
+        Endereco: 'Rua A\r\nBEGIN:VEVENT'
+      }
+    ], 'teste');
+    assert.equal((unsafeFeed.match(/^BEGIN:VEVENT$/gm) || []).length, 1, 'Feed .ics não pode permitir injeção de eventos/linhas');
+    assert.equal((unsafeFeed.match(/^UID:fake$/gm) || []).length, 0, 'UID falso não pode virar linha do feed');
+    assert.ok(!/^BEGIN:VEVENT\r\nUID:evil/m.test(unsafeFeed));
   });
 
   test('buildGCalApiPayload formats direct Google Calendar API v3 event properly', () => {
@@ -666,55 +685,25 @@ describe('Dev Mode Isolation & Stealth for Regular Users', () => {
     assert.equal(html.includes('handleDevSecretTap'), false);
   });
 
-  test('verificarModoDev opens dev modal ONLY when specific secret parameter hash matches', () => {
-    let openedWithParam = false;
-    let openedWithoutParam = false;
-    let openedWithWrongParam = false;
-    let openedWithWeakAdmin = false;
+  test('verificarModoDev não aceita senha em querystring e apenas prepara o gesto de 5 toques', () => {
+    let openedFromUrl = false;
+    let stampGestureInit = 0;
 
     const hashDevKeySync = extractFnWithScope('hashDevKeySync', {});
     const testSecretKey = 'unit-test-dev-fixture';
     const DEV_AUTHORIZED_HASHES = [hashDevKeySync(testSecretKey)];
 
-    const verifyRegular = extractFnWithScope('verificarModoDev', {
-      window: { location: { search: '', href: 'https://site.com/atendimentos.html' }, history: { replaceState() {} } },
-      document: { title: 'FisioFlow' },
-      DEV_AUTHORIZED_HASHES,
-      hashDevKeySync,
-      openDevModal: () => { openedWithoutParam = true; }
-    });
-    verifyRegular();
-    assert.equal(openedWithoutParam, false, 'Regular user must not trigger dev modal');
-
-    const verifyWrong = extractFnWithScope('verificarModoDev', {
-      window: { location: { search: '?dev=true', href: 'https://site.com/atendimentos.html?dev=true' }, history: { replaceState() {} } },
-      document: { title: 'FisioFlow' },
-      DEV_AUTHORIZED_HASHES,
-      hashDevKeySync,
-      openDevModal: () => { openedWithWrongParam = true; }
-    });
-    verifyWrong();
-    assert.equal(openedWithWrongParam, false, 'dev=true must not trigger dev modal');
-
-    const verifyWeakAdmin = extractFnWithScope('verificarModoDev', {
-      window: { location: { search: '?dev=admin', href: 'https://site.com/atendimentos.html?dev=admin' }, history: { replaceState() {} } },
-      document: { title: 'FisioFlow' },
-      DEV_AUTHORIZED_HASHES,
-      hashDevKeySync,
-      openDevModal: () => { openedWithWeakAdmin = true; }
-    });
-    verifyWeakAdmin();
-    assert.equal(openedWithWeakAdmin, false, 'Weak dev=admin must not trigger dev modal');
-
-    const verifyDev = extractFnWithScope('verificarModoDev', {
+    const verifyDevUrl = extractFnWithScope('verificarModoDev', {
       window: { location: { search: '?dev=' + testSecretKey, href: 'https://site.com/atendimentos.html?dev=' + testSecretKey }, history: { replaceState() {} } },
       document: { title: 'FisioFlow' },
       DEV_AUTHORIZED_HASHES,
       hashDevKeySync,
-      openDevModal: () => { openedWithParam = true; }
+      initDevStampGesture: () => { stampGestureInit++; },
+      openDevModal: () => { openedFromUrl = true; }
     });
-    verifyDev();
-    assert.equal(openedWithParam, true, 'Authorized dev key must trigger dev modal');
+    verifyDevUrl();
+    assert.equal(openedFromUrl, false, 'A URL não pode ativar o Modo Dev');
+    assert.equal(stampGestureInit, 1, 'O gesto de 5 toques deve ser inicializado');
   });
 });
 
@@ -1238,7 +1227,7 @@ describe('Transparência e Sincronização Google Agenda (v33)', () => {
     assert.equal(htmlAtend.includes('Conectar Minha Google Agenda (1 Clique)'), false, 'Botão OAuth removido a pedido do usuário');
     assert.equal(htmlAtend.includes('Opção 1: Conexão Oficial Google (Gravação Direta)'), false, 'Card OAuth removido');
     assert.ok(htmlAtend.includes('Adicionar Agenda "Fisioflow" no Google Agenda'), 'Botão oficial de assinatura da agenda Fisioflow deve existir');
-    assert.ok(htmlAtend.includes('Passo Obrigatório: Google Agenda (Fisioflow)'), 'Passo destacado no onboarding');
+    assert.ok(htmlAtend.includes('id="setupAgendaNotice"'), 'Aviso de planilha/agenda destacado no onboarding');
   });
 
   test('resolveSpreadsheet_ lógica de matching multi-tenant encontra usuário por email ou usuarioId', () => {
@@ -2090,9 +2079,9 @@ describe('Ícones PWA e Logo Fisioflow sem cantos pretos (v63)', () => {
     assert.deepEqual(iMask, { width: 512, height: 512, colorType: 2 });
   });
 
-  test('manifest.json e HTML apontam para o nome Fisioflow, cores do app e ícones atualizados', () => {
+  test('manifest.json e HTML apontam para o nome FisioFlow, cores do app e ícones atualizados', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../manifest.json'), 'utf-8'));
-    assert.equal(manifest.short_name, 'Fisioflow');
+    assert.equal(manifest.short_name, 'FisioFlow');
     assert.equal(manifest.background_color, '#FBF3EC');
     assert.equal(manifest.theme_color, '#B5542E');
     assert.ok(html.includes('icons/icon-512.png?v=63'), 'apple-touch-icon usa 512px atualizado');

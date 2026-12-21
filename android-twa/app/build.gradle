@@ -1,0 +1,103 @@
+plugins {
+    id 'com.android.application'
+}
+
+def twaManifest = [
+    applicationId: 'io.github.matheusdochapeu_hub.fisioflow',
+    hostName: 'matheusdochapeu-hub.github.io',
+    basePath: '/C-pia-Fisioflow',
+    launchUrl: '/C-pia-Fisioflow/atendimentos.html?source=playstore',
+    name: 'FisioFlow · Gestão para Fisioterapia',
+    launcherName: 'FisioFlow',
+    themeColor: '#B5542E',
+    themeColorDark: '#8F3F20',
+    navigationColor: '#FBF3EC',
+    navigationColorDark: '#2F241D',
+    navigationDividerColor: '#E8D8C8',
+    navigationDividerColorDark: '#2F241D',
+    backgroundColor: '#FBF3EC',
+    enableNotifications: true,
+    splashScreenFadeOutDuration: 300,
+    fallbackType: 'customtabs',
+    orientation: 'any'
+]
+
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
+android {
+    namespace 'io.github.matheusdochapeu_hub.fisioflow'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId twaManifest.applicationId
+        minSdk 23
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+
+        resValue 'string', 'appName', twaManifest.name
+        resValue 'string', 'launcherName', twaManifest.launcherName
+        resValue 'string', 'hostName', twaManifest.hostName
+        resValue 'string', 'launchUrl', "https://${twaManifest.hostName}${twaManifest.launchUrl}"
+        resValue 'string', 'fullScopeUrl', "https://${twaManifest.hostName}${twaManifest.basePath}/"
+        resValue 'string', 'webManifestUrl', "https://${twaManifest.hostName}${twaManifest.basePath}/manifest.json"
+        resValue 'string', 'providerAuthority', "${twaManifest.applicationId}.fileprovider"
+        resValue 'string', 'fallbackType', twaManifest.fallbackType
+        resValue 'string', 'orientation', twaManifest.orientation
+        resValue 'bool', 'enableNotification', "${twaManifest.enableNotifications}"
+        resValue 'integer', 'splashScreenFadeOutDuration', "${twaManifest.splashScreenFadeOutDuration}"
+        resValue 'color', 'colorPrimary', twaManifest.themeColor
+        resValue 'color', 'colorPrimaryDark', twaManifest.themeColorDark
+        resValue 'color', 'navigationColor', twaManifest.navigationColor
+        resValue 'color', 'navigationColorDark', twaManifest.navigationColorDark
+        resValue 'color', 'navigationDividerColor', twaManifest.navigationDividerColor
+        resValue 'color', 'navigationDividerColorDark', twaManifest.navigationDividerColorDark
+        resValue 'color', 'backgroundColor', twaManifest.backgroundColor
+        resValue 'string', 'assetStatements', """
+            [{
+                "relation": ["delegate_permission/common.handle_all_urls"],
+                "target": {
+                    "namespace": "web",
+                    "site": "https://${twaManifest.hostName}"
+                }
+            }]
+        """.trim()
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePropertiesFile.exists()) {
+                storeFile file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (keystorePropertiesFile.exists()) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.6.2'
+    implementation 'com.google.androidbrowserhelper:billing:1.1.0'
+    implementation 'com.google.androidbrowserhelper:locationdelegation:1.1.2'
+}
