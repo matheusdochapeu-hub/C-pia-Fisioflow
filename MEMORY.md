@@ -131,3 +131,36 @@ A interface é composta por 5 abas com proporção uniforme de 20%, sem quebra d
 - Exclusão LGPD exige limpar `localStorage` + `sessionStorage` + IndexedDB + planilha legada.
 - Ação com custo externo (Maps/Agenda) precisa de token e plano no servidor, não só gate de UI.
 - Planilha legada não pode permanecer no Drive do desenvolvedor após migração ou exclusão.
+
+---
+
+## [2026-12-21 20:52] - Revisão e Correção Automática (/autofix) — Itens 3 a 6
+
+### 🔍 Problemas Identificados & Causa Raiz
+- **Assinatura Google Play sem validação server-side:** o entitlement era ativado somente pela Digital Goods API/PaymentRequest no aparelho; `purchaseToken` não era verificado na Android Publisher API, não havia acknowledge automático e um usuário poderia forjar o SKU localmente. O backend antigo só tinha `activate_plan_purchase` com segredo compartilhado.
+- **Headers em GitHub Pages:** o host ignora `_headers`; CSP/referrer via meta já existiam, mas faltava mitigação de clickjacking no documento e os headers HSTS/X-Frame-Options/Permissions-Policy não podem ser definidos nesse host.
+- **Anexos fora do backup:** exames/documentos ficavam apenas no IndexedDB e não entravam no JSON de backup, causando perda na troca de aparelho.
+- **Dados pessoais em arquivos atuais:** e-mails pessoais apareciam em fixtures de teste e guias (`test/helpers.test.js`, `GUIA_LIBERAR_GOOGLE_AGENDA.md`, `MEMORY.md`, `MEMORIA_ATUALIZACOES.md`).
+- **Cache do Service Worker não atualizado:** assets alterados ainda usavam `fisioflow-v97`.
+- **Limitações estruturais restantes:** o limite de 10 pacientes ativos do Free em `user_drive` é client-side (o servidor não tem acesso ao Sheets do usuário) e anexos ainda não sincronizam automaticamente para o Drive; ambos agora são limitações explícitas, não promessas quebradas.
+
+### 🛠️ Correções Implementadas
+- **Code.gs:** `_Usuarios` ganhou `PlaySku`, `PlayUntil`, `PlayTokenHash`, `PlayVerifiedAt`; novo helper `getEffectiveUserPlanFromRow_` soma plano-base (Pioneiro/promo) com assinatura Play; novo endpoint `verify_play_purchase` autentica via JWT de service account (`FISIOFLOW_PLAY_SERVICE_ACCOUNT_JSON`), consulta `purchases.subscriptions.get`, reconhece (`:acknowledge`) compras ativas, grava apenas hash SHA-256 do token, limita a 20 verificações/hora e mantém o plano-base intacto. `account_status`, `register_user` (user_drive), `resolveSpreadsheet_`, `getAuthorizedPlanUser_` e limites passaram a usar o plano efetivo.
+- **Frontend:** `verifyPlayPurchaseWithServer` é chamado após compra, restauração, login, recuperação de PIN e abertura do TWA (inclusive App Link sem `?source=playstore`); `getActivePlan` valida `playUntil`; `config.planBase` e `config.playSku/playUntil` são separados; purchaseToken nunca é persistido; restauração duplicada é evitada com flag em voo.
+- **GitHub Pages:** adicionado frame-busting no `<head>` e `upgrade-insecure-requests` no CSP meta; checklist documenta que HSTS/X-Frame-Options/Permissions-Policy completos exigem host com headers (Netlify/Cloudflare), mantendo `_headers` pronto para isso.
+- **Backup:** `exportBackup` (JSON) inclui anexos locais com aviso/confirmação acima de 20 MB; `importBackup` valida IDs, restaura anexos no IndexedDB e os associa apenas a pacientes existentes; CSV continua sem binários. Textos de privacidade, LGPD, README e checklist foram atualizados.
+- **Higiene:** e-mails pessoais foram substituídos por endereços genéricos de exemplo nos arquivos atuais. O histórico Git antigo ainda contém os e-mails antigos (remoção exigiria reescrita de histórico, não feita).
+- **Service Worker:** `CACHE_VERSION` atualizado para `fisioflow-v98`.
+
+### 🧪 Validação
+- `node --test test/*.test.js`: **183 testes / 46 suítes, 0 falhas**.
+- Novos testes cobrem: JWT/service account + mock da Android Publisher API, acknowledge, hash do token, plano efetivo base x Play, expiração de `playUntil`, endpoint sem service account e ausência de autopromoção.
+- Mantidos os 181 testes anteriores (autopromoção, migração/Lixeira, bulk_import, rotas, backup/CSV, iCal, matriz Free/Premium).
+
+### 🧠 Regras & Decisões Aprendidas (Para Próximos Chats)
+- Nunca confiar só no `playSku` local: compra deve ser confirmada no servidor e reconhecida; token bruto nunca é persistido, apenas hash.
+- Plano-base (Pioneiro) e assinatura Play devem continuar separados; uma assinatura expirada não pode remover o Premium vitalício.
+- Em TWA aberto por App Link, a detecção é assíncrona; restauração de compra precisa rodar também após login/recuperação de PIN e ser idempotente.
+- GitHub Pages não permite headers HTTP customizados; não documentar HSTS/XFO como ativos nesse host.
+- Backup JSON com anexos pode ficar grande; manter aviso e não colocar binários no CSV.
+- Ainda pendente para implantação: configurar a service account no Apps Script e republicar o `Code.gs`. O limite Free em `user_drive` segue client-side e anexos não têm sync automático no Drive.

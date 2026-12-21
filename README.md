@@ -22,6 +22,7 @@ Os dados clínicos ficam armazenados de forma **gratuita, segura e privada** no 
 - **Free:** até **10 pacientes ativos**, prontuário CREFITO, agenda mensal, Google Agenda, evoluções com SpO₂, recibos em PDF e backup — sem anúncios.
 - **Premium:** pacientes ilimitados, agenda Dia/Semana/Mês, agendamento em lote, rotas, gráficos de sinais vitais, editor de PDFs, relatórios completos e personalização da aba inicial.
 - **Preços:** R$ 29,90/mês ou R$ 304,98/ano (15% OFF), cobrados via **Google Play Billing** no app Android.
+- A assinatura é confirmada no servidor Apps Script junto à Google Play Developer API; configure a service account como descrito no [`PLAY_STORE_CHECKLIST.md`](PLAY_STORE_CHECKLIST.md) (`FISIOFLOW_PLAY_SERVICE_ACCOUNT_JSON`).
 - A exclusão da conta **não cancela** a assinatura; o usuário deve gerenciar em *Play Store > Assinaturas*.
 - Checklist de publicação, textos da loja e assets: [`PLAY_STORE_CHECKLIST.md`](PLAY_STORE_CHECKLIST.md) e `playstore-assets/`.
 
@@ -168,7 +169,7 @@ O FisioFlow foi desenhado sob o princípio de **Privacy by Design** e em estrita
 - Todas as preferências inseridas na aba de **Configurações** (Nome Profissional, Registro CREFITO, Contato, Endereço Base / Consultório, Consumo do Veículo Km/L e Preço da Gasolina) são gravadas automaticamente na aba `Configuracao` da planilha privada do usuário, garantindo portabilidade e sincronização entre múltiplos dispositivos.
 
 ### 4. ⚖️ Direitos do Titular (Artigos 17 e 18 da LGPD)
-- **Portabilidade**: o `.json` guarda cadastros, evoluções e agendamentos; o `.csv` exporta os lançamentos financeiros. Anexos de exames/documentos não entram nos backups.
+- **Portabilidade**: o `.json` guarda cadastros, evoluções, agendamentos e os anexos locais de exames/documentos; o `.csv` exporta os lançamentos financeiros sem anexos.
 - **Direito de Revogação e Exclusão**: a conta pode ser excluída em Configurações, com confirmação do PIN. Isso remove o vínculo, os dados locais e os anexos; a planilha do Drive pessoal só é movida para a Lixeira se o usuário marcar a opção. A exclusão não cancela automaticamente assinaturas do Google Play.
 - **Detalhes completos:** [`privacidade.html`](privacidade.html).
 

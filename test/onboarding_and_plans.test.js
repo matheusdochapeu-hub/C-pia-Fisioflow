@@ -801,7 +801,7 @@ test('Code.gs: verificação de assinatura Google Play usa service account, grav
   assert.equal(statusExpired.playVerifiedAt !== '', true);
 });
 
-test('Frontend: backup não exporta credenciais, CSV neutraliza fórmulas e exclusão/LGPD limpa anexos locais', () => {
+test('Frontend: backup não exporta credenciais, CSV neutraliza fórmulas, JSON inclui anexos e exclusão limpa dados locais', () => {
   const buildBackupProfile = extractFn('buildBackupProfile');
   const csvCell = extractFn('csvCell');
   const profile = buildBackupProfile({
@@ -824,6 +824,14 @@ test('Frontend: backup não exporta credenciais, CSV neutraliza fórmulas e excl
   assert.ok(htmlSource.includes('await wipeLocalAppData(true);'), 'Exclusão de conta deve apagar também anexos/sessionStorage');
   assert.ok(htmlSource.includes('await wipeLocalAppData(false);'), 'Sair deve apagar anexos/sessionStorage');
   assert.ok(htmlSource.includes("setUserDriveDirty(false)"), 'Sincronização deve controlar alterações pendentes');
+
+  assert.ok(htmlSource.includes('async function exportBackup(fmt)'), 'Backup JSON deve ser assíncrono para ler os anexos do IndexedDB');
+  assert.ok(htmlSource.includes('anexosIncluidos: anexos.length > 0'), 'Backup JSON deve informar quando inclui anexos');
+  assert.ok(htmlSource.includes('async function restoreBackupAttachments('), 'Importação deve restaurar anexos locais');
+  assert.ok(htmlSource.includes('restoreBackupAttachments(newAnexos, existingFileIds)'), 'Anexos do backup devem ser restaurados no IndexedDB');
+  assert.ok(!htmlSource.includes('não entram no backup'), 'Backup não pode continuar dizendo que anexos ficam de fora');
+  const privacySource = fs.readFileSync(privacyPath, 'utf8');
+  assert.ok(privacySource.includes('backup JSON'), 'Política de privacidade deve documentar anexos no backup JSON');
 });
 
 test('Frontend: matriz exata Free (10 ativos + recursos liberados) vs Premium (15 itens), Modo Dev e Play Store', () => {
