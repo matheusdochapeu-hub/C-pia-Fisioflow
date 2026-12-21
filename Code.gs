@@ -49,11 +49,16 @@ var _activeResolvedHasPin_ = false;
 var _activeResolvedPlan_ = 'free';
 var _activeResolvedPlanUntil_ = '';
 var FREE_PLAN_MAX_ACTIVE_PATIENTS = 10;
+var FISIOFLOW_PLAY_PACKAGE_NAME = 'io.github.matheusdochapeu_hub.fisioflow';
+var FISIOFLOW_PLAY_SKU_MONTHLY = 'fisioflow_pro_mensal';
+var FISIOFLOW_PLAY_SKU_ANNUAL = 'fisioflow_pro_anual';
+var FISIOFLOW_PLAY_SCOPES = 'https://www.googleapis.com/auth/androidpublisher';
 var SHEET_USUARIOS = '_Usuarios';
 var USUARIOS_HEADERS = [
   'UsuarioId', 'Email', 'Nome', 'Documento', 'SpreadsheetId', 'SpreadsheetUrl',
   'CriadoEm', 'UltimoAcesso', 'PinHash', 'Plano', 'PlanoAte',
-  'DriveStorageMode', 'UserDriveSheetId', 'LegacySheetId', 'MigrationStatus'
+  'DriveStorageMode', 'UserDriveSheetId', 'LegacySheetId', 'MigrationStatus',
+  'PlaySku', 'PlayUntil', 'PlayTokenHash', 'PlayVerifiedAt'
 ];
 var SHEET_METRICAS = '_Metricas';
 var METRICAS_DAILY_HEADERS = ['Data', 'AcessosApp', 'AcessosCadastrados', 'NovosCadastros', 'ExclusoesLGPD'];
@@ -80,6 +85,54 @@ function normalizeUserPlan_(rawPlan, rawPlanUntil) {
     }
   }
   return { plan: 'pro', planUntil: untilStr };
+}
+
+/** Lê os metadados da assinatura Google Play gravados em _Usuarios (colunas 16-19). */
+function getUserPlayInfoFromRow_(row) {
+  row = row || [];
+  var sku = String(row[15] || '').trim();
+  var untilRaw = row[16] || '';
+  var untilStr = '';
+  if (untilRaw) {
+    if (Object.prototype.toString.call(untilRaw) === '[object Date]' && !isNaN(untilRaw.getTime())) {
+      untilStr = untilRaw.toISOString();
+    } else {
+      untilStr = String(untilRaw).trim();
+    }
+  }
+  var active = false;
+  if (sku && untilStr) {
+    var parsed = normalizeUserPlan_('pro', untilStr);
+    active = parsed.plan === 'pro';
+  }
+  return {
+    sku: sku,
+    until: untilStr,
+    tokenHash: String(row[17] || '').trim(),
+    verifiedAt: row[18] || '',
+    active: active,
+    expired: !!(sku && !active)
+  };
+}
+
+/** Plano efetivo = plano-base (Pioneiro/promo) OU assinatura Google Play ativa. */
+function getEffectiveUserPlanFromRow_(row) {
+  row = row || [];
+  var base = normalizeUserPlan_(row[9], row[10]);
+  var play = getUserPlayInfoFromRow_(row);
+  var out;
+  if (base.plan === 'pro') {
+    out = { plan: 'pro', planUntil: base.planUntil, source: 'account' };
+  } else if (play.active) {
+    out = { plan: 'pro', planUntil: play.until, source: 'play' };
+  } else {
+    out = { plan: 'free', planUntil: base.planUntil || '', source: 'free' };
+  }
+  out.playSku = play.active ? play.sku : '';
+  out.playUntil = play.active ? play.until : '';
+  out.playVerifiedAt = play.verifiedAt || '';
+  out.playExpired = !!play.expired;
+  return out;
 }
 
 function getMasterTimeZone_(ss) {
@@ -399,11 +452,12 @@ function getAuthorizedPlanUser_(usuarioId) {
   if (!uSheet) return null;
   var rec = findMasterUserRow_(uSheet, targetUid, '', false);
   if (!rec) return null;
-  var planInfo = normalizeUserPlan_(rec.row[9], rec.row[10]);
+  var planInfo = getEffectiveUserPlanFromRow_(rec.row);
   return {
     usuarioId: String(rec.row[0] || '').trim(),
     plan: planInfo.plan,
-    planUntil: planInfo.planUntil
+    planUntil: planInfo.planUntil,
+    planSource: planInfo.source
   };
 }
 
@@ -632,6 +686,183 @@ function hashAccessPin_(pin, salt) {
   }
   return hex;
 }
+
+function sha256Hex_(value) {
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(value || ''), Utilities.Charset.UTF_8);
+  var hex = '';
+  for (var i = 0; i < digest.length; i++) {
+    var b = digest[i] < 0 ? digest[i] + 256 : digest[i];
+    var h = b.toString(16);
+    hex += (h.length === 1 ? '0' : '') + h;
+  }
+  return hex;
+}
+
+function getPlayServiceAccount_() {
+  try {
+    var raw = String(PropertiesService.getScriptProperties().getProperty('FISIOFLOW_PLAY_SERVICE_ACCOUNT_JSON') || '').trim();
+    if (!raw) return null;
+    var sa = JSON.parse(raw);
+    if (!sa || !sa.client_email || !sa.private_key) return null;
+    return sa;
+  } catch (e) {
+    return null;
+  }
+}
+
+function getGoogleServiceAccountAccessToken_(sa, scope) {
+  if (!sa || !sa.client_email || !sa.private_key) throw new Error('Service account inválida.');
+  var cache = null;
+  var cacheKey = 'sa_tok_' + sha256Hex_(sa.client_email + '|' + scope + '|' + String(sa.private_key_id || '')).substring(0, 32);
+  try {
+    cache = CacheService.getScriptCache();
+    if (cache) {
+      var cached = cache.get(cacheKey);
+      if (cached) return String(cached);
+    }
+  } catch (eCache) {}
+
+  var tokenUri = String(sa.token_uri || 'https://oauth2.googleapis.com/token');
+  var now = Math.floor(Date.now() / 1000);
+  var header = { alg: 'RS256', typ: 'JWT' };
+  var claim = { iss: sa.client_email, scope: scope, aud: tokenUri, iat: now, exp: now + 3600 };
+  var b64 = function(obj) {
+    return Utilities.base64EncodeWebSafe(JSON.stringify(obj)).replace(/=+$/, '');
+  };
+  var unsigned = b64(header) + '.' + b64(claim);
+  if (typeof Utilities.computeRsaSha256Signature !== 'function') {
+    throw new Error('Assinatura RSA indisponível no Apps Script.');
+  }
+  var privateKey = String(sa.private_key).replace(/\\n/g, '\n');
+  var signatureBytes = Utilities.computeRsaSha256Signature(unsigned, privateKey);
+  var assertion = unsigned + '.' + Utilities.base64EncodeWebSafe(signatureBytes).replace(/=+$/, '');
+
+  var res = UrlFetchApp.fetch(tokenUri, {
+    method: 'post',
+    contentType: 'application/x-www-form-urlencoded',
+    payload: { grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: assertion },
+    muteHttpExceptions: true
+  });
+  var code = res.getResponseCode();
+  if (code < 200 || code >= 300) throw new Error('Falha ao autenticar service account (HTTP ' + code + ').');
+  var json = {};
+  try { json = JSON.parse(res.getContentText() || '{}'); } catch (eJson) {}
+  if (!json.access_token) throw new Error('Token de acesso não retornado.');
+  if (cache) {
+    try { cache.put(cacheKey, String(json.access_token), 3000); } catch (ePut) {}
+  }
+  return String(json.access_token);
+}
+
+/** Interpreta a resposta de purchases.subscriptions.get sem chamar rede (testável). */
+function evaluatePlaySubscriptionResponse_(resp, nowMs) {
+  if (!resp || typeof resp !== 'object') {
+    return { ok: false, active: false, acknowledged: false, error: 'Resposta inválida da Google Play.' };
+  }
+  var now = Number(nowMs || Date.now());
+  var expiry = Number(resp.expiryTimeMillis || 0);
+  var state = String(resp.subscriptionState || '').trim();
+  var paymentState = resp.paymentState;
+  var active = expiry > now;
+  if (state === 'SUBSCRIPTION_STATE_EXPIRED' ||
+      state === 'SUBSCRIPTION_STATE_PENDING' ||
+      state === 'SUBSCRIPTION_STATE_ON_HOLD' ||
+      state === 'SUBSCRIPTION_STATE_PAUSED') {
+    active = false;
+  }
+  if (!state && paymentState !== undefined && Number(paymentState) === 0) active = false;
+  return {
+    ok: true,
+    active: active,
+    expiryTimeMillis: expiry,
+    until: expiry > 0 ? new Date(expiry).toISOString() : '',
+    acknowledged: Number(resp.acknowledgementState || 0) === 1,
+    state: state,
+    paymentState: paymentState
+  };
+}
+
+/** Verifica a assinatura na Google Play Developer API e tenta reconhecê-la (acknowledge). */
+function verifyGooglePlaySubscription_(packageName, productId, purchaseToken) {
+  var sa = getPlayServiceAccount_();
+  if (!sa) {
+    return {
+      ok: false,
+      code: 'PLAY_VERIFICATION_NOT_CONFIGURED',
+      error: 'A validação de assinaturas Google Play ainda não foi configurada no servidor.'
+    };
+  }
+  var accessToken = '';
+  try {
+    accessToken = getGoogleServiceAccountAccessToken_(sa, FISIOFLOW_PLAY_SCOPES);
+  } catch (eAuth) {
+    return {
+      ok: false,
+      code: 'PLAY_VERIFICATION_FAILED',
+      error: 'Não foi possível autenticar a verificação com a Google Play.'
+    };
+  }
+  var baseUrl = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications/' +
+    encodeURIComponent(packageName) + '/purchases/subscriptions/' +
+    encodeURIComponent(productId) + '/tokens/' + encodeURIComponent(purchaseToken);
+  var res = UrlFetchApp.fetch(baseUrl, {
+    method: 'get',
+    headers: { Authorization: 'Bearer ' + accessToken },
+    muteHttpExceptions: true
+  });
+  var code = res.getResponseCode();
+  if (code < 200 || code >= 300) {
+    return {
+      ok: false,
+      code: code === 404 ? 'PLAY_PURCHASE_NOT_FOUND' : 'PLAY_VERIFICATION_FAILED',
+      error: 'Não foi possível confirmar a assinatura na Google Play (HTTP ' + code + ').'
+    };
+  }
+  var data = {};
+  try { data = JSON.parse(res.getContentText() || '{}'); } catch (eParse) {
+    return { ok: false, active: false, acknowledged: false, error: 'Resposta inválida da Google Play.' };
+  }
+  var lineItems = Array.isArray(data.lineItems) ? data.lineItems : [];
+  if (lineItems.length > 0) {
+    var hasProduct = lineItems.some(function(li) {
+      return li && String(li.productId || '').trim() === productId;
+    });
+    if (!hasProduct) {
+      return { ok: false, active: false, acknowledged: false, code: 'PLAY_PRODUCT_MISMATCH', error: 'A assinatura não corresponde ao produto informado.' };
+    }
+  }
+  var evalRes = evaluatePlaySubscriptionResponse_(data, Date.now());
+  if (!evalRes.ok) return evalRes;
+  if (evalRes.active && !evalRes.acknowledged) {
+    try {
+      var ackRes = UrlFetchApp.fetch(baseUrl + ':acknowledge', {
+        method: 'post',
+        headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
+        payload: '{}',
+        muteHttpExceptions: true
+      });
+      if (ackRes.getResponseCode() >= 200 && ackRes.getResponseCode() < 300) {
+        evalRes.acknowledged = true;
+      }
+    } catch (eAck) {}
+  }
+  return evalRes;
+}
+
+function checkPlayVerifyRateLimit_(usuarioId) {
+  try {
+    var cache = CacheService.getScriptCache();
+    if (!cache) return true;
+    var key = 'play_v_' + sha256Hex_(String(usuarioId || '')).substring(0, 24);
+    var n = Number(cache.get(key) || 0);
+    if (n >= 20) return false;
+    cache.put(key, String(n + 1), 3600);
+    return true;
+  } catch (e) {
+    return true;
+  }
+}
+
 var DRIVE_USERS_FOLDER_NAME = 'FisioFlow App - Planilhas de Usuários';
 var DRIVE_ORPHANS_SUBFOLDER_NAME = '_Duplicadas_Revisar';
 var PROP_USERS_FOLDER_ID = 'FISIOFLOW_APP_USERS_FOLDER_ID';
@@ -938,8 +1169,9 @@ function resolveSpreadsheet_(usuarioId, meta, options) {
         foundSheetId = String(data[i][4] || '').trim();
         foundRowUid = String(data[i][0] || '').trim();
         foundPinHash = String(data[i][8] || '').trim();
-        foundPlan = String(data[i][9] || 'free').trim();
-        foundPlanUntil = data[i][10] || '';
+        var effPlanI = getEffectiveUserPlanFromRow_(data[i]);
+        foundPlan = effPlanI.plan;
+        foundPlanUntil = effPlanI.planUntil;
         matchedByExactUid = true;
         break;
       }
@@ -955,8 +1187,9 @@ function resolveSpreadsheet_(usuarioId, meta, options) {
         foundSheetId = String(data[j][4] || '').trim();
         foundRowUid = String(data[j][0] || '').trim();
         foundPinHash = String(data[j][8] || '').trim();
-        foundPlan = String(data[j][9] || 'free').trim();
-        foundPlanUntil = data[j][10] || '';
+        var effPlanJ = getEffectiveUserPlanFromRow_(data[j]);
+        foundPlan = effPlanJ.plan;
+        foundPlanUntil = effPlanJ.planUntil;
         matchedByExactUid = false;
         break;
       }
@@ -2089,7 +2322,8 @@ function doGet(e) {
         })).setMimeType(ContentService.MimeType.JSON);
       }
       var rSt = recSt.row;
-      var planSt = normalizeUserPlan_(rSt[9], rSt[10]);
+      var planSt = getEffectiveUserPlanFromRow_(rSt);
+      var basePlanSt = normalizeUserPlan_(rSt[9], rSt[10]);
       var legIdSt = String(rSt[13] || rSt[4] || '').trim();
       var udIdSt = String(rSt[12] || '').trim();
       var migSt = String(rSt[14] || '').trim();
@@ -2106,6 +2340,13 @@ function doGet(e) {
         hasPin: !!String(rSt[8] || '').trim(),
         plan: planSt.plan,
         planUntil: planSt.planUntil,
+        planSource: planSt.source,
+        basePlan: basePlanSt.plan,
+        basePlanUntil: basePlanSt.planUntil,
+        playSku: planSt.playSku || '',
+        playUntil: planSt.playUntil || '',
+        playVerifiedAt: planSt.playVerifiedAt || '',
+        playExpired: !!planSt.playExpired,
         freePatientLimit: FREE_PLAN_MAX_ACTIVE_PATIENTS,
         storageMode: modeSt,
         userDriveSheetId: udIdSt,
@@ -2539,11 +2780,21 @@ function doPost(e) {
           } catch (eFound) {}
         }
         try { uSheetUd.getRange(existingRec.rowIdx, 8).setValue(new Date()); } catch (eAcc) {}
-        var resolvedUdPlan = normalizeUserPlan_(erRawPlan || 'free', erRawPlanUntil);
+        var erRowForPlan = er.slice();
+        erRowForPlan[9] = erRawPlan || 'free';
+        erRowForPlan[10] = erRawPlanUntil || '';
+        var resolvedUdPlan = getEffectiveUserPlanFromRow_(erRowForPlan);
+        var resolvedUdBase = normalizeUserPlan_(erRawPlan || 'free', erRawPlanUntil);
         result.usuarioId = erUid;
         result.hasPin = !!erPinHash;
         result.plan = resolvedUdPlan.plan;
         result.planUntil = resolvedUdPlan.planUntil;
+        result.planSource = resolvedUdPlan.source;
+        result.basePlan = resolvedUdBase.plan;
+        result.basePlanUntil = resolvedUdBase.planUntil;
+        result.playSku = resolvedUdPlan.playSku || '';
+        result.playUntil = resolvedUdPlan.playUntil || '';
+        result.playVerifiedAt = resolvedUdPlan.playVerifiedAt || '';
         result.freePatientLimit = FREE_PLAN_MAX_ACTIVE_PATIENTS;
         result.storageMode = erUserDriveId ? 'user_drive' : (erNeedsMigration ? 'legacy_master' : 'user_drive');
         result.userDriveSheetId = erUserDriveId;
@@ -2584,6 +2835,12 @@ function doPost(e) {
       result.hasPin = true;
       result.plan = 'free';
       result.planUntil = '';
+      result.planSource = 'free';
+      result.basePlan = 'free';
+      result.basePlanUntil = '';
+      result.playSku = '';
+      result.playUntil = '';
+      result.playVerifiedAt = '';
       result.freePatientLimit = FREE_PLAN_MAX_ACTIVE_PATIENTS;
       result.storageMode = 'user_drive';
       result.userDriveSheetId = '';
@@ -2812,6 +3069,78 @@ function doPost(e) {
           return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
         }
       }
+    }
+
+    /* ---------- Verificação Server-Side de Assinatura Google Play ---------- */
+    if (body.action === 'verify_play_purchase') {
+      var vpUid = String(body.usuarioId || '').trim();
+      var vpProduct = String(body.productId || body.sku || '').trim();
+      var vpToken = String(body.purchaseToken || '').trim();
+      var vpPackage = String(body.packageName || FISIOFLOW_PLAY_PACKAGE_NAME).trim();
+      if (!vpUid) {
+        result.success = false;
+        result.code = 'AUTH_REQUIRED';
+        result.error = 'Sessão não reconhecida. Faça login novamente para confirmar a assinatura.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+      if (vpPackage !== FISIOFLOW_PLAY_PACKAGE_NAME ||
+          (vpProduct !== FISIOFLOW_PLAY_SKU_MONTHLY && vpProduct !== FISIOFLOW_PLAY_SKU_ANNUAL)) {
+        result.success = false;
+        result.code = 'INVALID_PRODUCT';
+        result.error = 'Produto ou pacote de assinatura inválido.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+      if (!vpToken || vpToken.length > 8192) {
+        result.success = false;
+        result.code = 'INVALID_PURCHASE_TOKEN';
+        result.error = 'Token de compra inválido.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+      var uSheetVp = getOrCreateMasterUsersSheet_();
+      var recVp = findMasterUserRow_(uSheetVp, vpUid, '', false);
+      if (!recVp) {
+        result.success = false;
+        result.code = 'AUTH_REQUIRED';
+        result.error = 'Conta não localizada para confirmar a assinatura.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+      if (!checkPlayVerifyRateLimit_(vpUid)) {
+        result.success = false;
+        result.code = 'PLAY_VERIFY_RATE_LIMIT';
+        result.error = 'Muitas verificações de assinatura em pouco tempo. Tente novamente mais tarde.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+      var vpRes = verifyGooglePlaySubscription_(vpPackage, vpProduct, vpToken);
+      if (!vpRes.ok) {
+        result.success = false;
+        result.code = vpRes.code || 'PLAY_VERIFICATION_FAILED';
+        result.error = vpRes.error || 'Não foi possível confirmar a assinatura na Google Play.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+      var vpActive = !!vpRes.active;
+      var vpUntil = vpActive ? String(vpRes.until || '') : '';
+      var vpHash = sha256Hex_(vpToken);
+      var vpNow = new Date().toISOString();
+      uSheetVp.getRange(recVp.rowIdx, 16, 1, 4).setValues([[vpProduct, vpUntil, vpHash, vpNow]]);
+      try { SpreadsheetApp.flush(); } catch (eVpFlush) {}
+      var vpUpdatedRow = recVp.row.slice();
+      vpUpdatedRow[15] = vpProduct;
+      vpUpdatedRow[16] = vpUntil;
+      vpUpdatedRow[17] = vpHash;
+      vpUpdatedRow[18] = vpNow;
+      var vpPlan = getEffectiveUserPlanFromRow_(vpUpdatedRow);
+      var vpBase = normalizeUserPlan_(vpUpdatedRow[9], vpUpdatedRow[10]);
+      result.subscriptionActive = vpActive;
+      result.acknowledged = !!vpRes.acknowledged;
+      result.playSku = vpActive ? vpProduct : '';
+      result.playUntil = vpActive ? vpUntil : '';
+      result.playVerifiedAt = vpNow;
+      result.plan = vpPlan.plan;
+      result.planUntil = vpPlan.planUntil;
+      result.planSource = vpPlan.source;
+      result.basePlan = vpBase.plan;
+      result.basePlanUntil = vpBase.planUntil;
+      return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
     }
 
     var isRegisterAction = (body.action === 'register_user');

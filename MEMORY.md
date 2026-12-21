@@ -5,11 +5,11 @@ Este documento registra de forma definitiva a arquitetura, regras de negócio ap
 ---
 
 ## 📌 Identificação e Tecnologias
-- **Repositório:** `matheusdochapeu-hub/fisioflow` (Branch: `main`)
+- **Repositório:** `matheusdochapeu-hub/C-pia-Fisioflow` (Branch: `main`)
 - **PWA & Front-End:** Single Page Application (SPA) em HTML5/Vanilla JavaScript + CSS moderno (alta performance em dispositivos móveis).
 - **Back-End / API:** Google Apps Script (`Code.gs`) integrado ao Google Sheets com arquitetura multi-tenant.
-- **Service Worker:** `fisioflow-v46` (`sw.js`).
-- **Suíte de Testes:** Node.js native test runner (`node --test test/helpers.test.js`) com 100% de aprovação (136 testes integrados).
+- **Service Worker:** `fisioflow-v98` (`sw.js`).
+- **Suíte de Testes:** Node.js native test runner (`node --test test/*.test.js`) com 100% de aprovação (183 testes / 46 suítes).
 
 ---
 
@@ -62,7 +62,7 @@ A interface é composta por 5 abas com proporção uniforme de 20%, sem quebra d
 3. **Google Cloud Console & OAuth 2.0 (Resolução do Erro 403: access_denied):**
    - **Projeto:** `Concursos` (ID: `concursos-512413`, Número: `1006150921481`).
    - **Link Direto:** [https://console.cloud.google.com/apis/credentials/consent?project=concursos-512413](https://console.cloud.google.com/apis/credentials/consent?project=concursos-512413).
-   - **Para liberar e-mail de teste:** Em *Público* > *Usuários de teste* > `+ Adicionar usuários` (`corredoresantifascistas@gmail.com`).
+   - **Para liberar e-mail de teste:** Em *Público* > *Usuários de teste* > `+ Adicionar usuários` (`seu-email@gmail.com`).
    - **Para liberar para terceiros:** Em *Público* > *Status da publicação* > `Publicar aplicativo`.
    - **Guia Completo no Repositório:** Consulte `GUIA_LIBERAR_GOOGLE_AGENDA.md`.
 4. **Assinatura iCal Permanente (Opção 2 - Recomendada):**
@@ -105,7 +105,7 @@ A interface é composta por 5 abas com proporção uniforme de 20%, sem quebra d
 - **Ações externas autenticadas:** `calc_routes_batch` e `test_calendar` exigem token `usuarioId`; rotas exigem plano Premium e têm limite de pares. Em `user_drive`, endereços de pacientes vão apenas ao OpenStreetMap/OSRM, nunca ao servidor central.
 - **Bulk import compatível com Free:** respeita limite de 10 ativos, deduplica pacientes, valida nomes, sanitiza fórmulas e bloqueia arquivar/reativar no Free. `update_patient` bloqueia arquivar/reativar em conta Free.
 - **iCal seguro:** `escapeIcsText_` escapa `\\`, `,`, `;` e quebras de linha, impedindo injeção de linhas/eventos no feed `.ics`.
-- **Backup sem credenciais:** o JSON exporta somente perfil não sensível (sem `usuarioId`, `playPurchaseToken` ou `scriptUrl`); CSV neutraliza fórmulas. Anexos não entram no backup.
+- **Backup sem credenciais:** o JSON exporta somente perfil não sensível (sem `usuarioId`, `playPurchaseToken` ou `scriptUrl`); CSV neutraliza fórmulas. Anexos locais entram no backup JSON (podem deixá-lo grande); a verificação server-side do Play foi adicionada na sequência (ver seção seguinte).
 - **Limpeza local completa:** sair/excluir conta limpa `localStorage`, `sessionStorage` e o IndexedDB de exames/documentos; excluir paciente remove seus anexos.
 - **Plano Play x servidor:** `planBase` (servidor) é mantido separado de `playSku` (assinatura Google Play no aparelho). O `purchaseToken` não é persistido. A checagem de assinatura cancelada limpa o entitlement local.
 - **Detecção TWA:** não usa mais a mera presença de `getDigitalGoodsService` (Edge/Chrome expõem isso no web). Usa `source=playstore`, `twa=1` ou referrer `android-app://`.

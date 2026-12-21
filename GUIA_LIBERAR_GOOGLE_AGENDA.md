@@ -19,11 +19,11 @@ Este guia foi salvo para consulta rápida sempre que você quiser liberar o logi
 
 Quando um projeto no Google Cloud está no status **"Em teste" (Testing)**:
 * O Google **bloqueia** qualquer conta de e-mail que não esteja cadastrada na lista de *"Usuários de teste"*.
-* É por isso que a conta `corredoresantifascistas@gmail.com` recebeu a tela preta com o erro `Erro 403: access_denied`.
+* É por isso que a conta `seu-email@gmail.com` recebeu a tela preta com o erro `Erro 403: access_denied`.
 
 ---
 
-## 🛠️ Passo a Passo 1: Liberar a conta `corredoresantifascistas` (Em 1 Minuto)
+## 🛠️ Passo a Passo 1: Liberar a conta `seu-email` (Em 1 Minuto)
 
 1. Abra o link: [Tela de Consentimento OAuth no Google Cloud](https://console.cloud.google.com/apis/credentials/consent?project=concursos-512413).
 2. Se estiver no novo visual da **Google Auth Platform**, clique na aba **Público** (*Audience*) no menu lateral esquerdo.
@@ -31,7 +31,7 @@ Quando um projeto no Google Cloud está no status **"Em teste" (Testing)**:
 4. Clique no botão **`+ ADD USERS`** (ou **Adicionar usuários**).
 5. Digite:
    ```text
-   corredoresantifascistas@gmail.com
+   seu-email@gmail.com
    ```
 6. Clique em **Salvar** (*Save*).
 7. **Pronto!** A conta agora está autorizada e o botão azul no FisioFlow funcionará sem o erro 403.

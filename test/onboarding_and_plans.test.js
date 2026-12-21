@@ -31,7 +31,7 @@ function extractFn(name, extraScope = {}) {
   return sandbox[name];
 }
 
-function createCodeGsSandbox(scriptPropsMap = {}) {
+function createCodeGsSandbox(scriptPropsMap = {}, options = {}) {
   const spreadsheets = new Map();
   const driveFiles = new Map();
   const driveFolders = new Map();
@@ -197,8 +197,23 @@ function createCodeGsSandbox(scriptPropsMap = {}) {
       DigestAlgorithm: { SHA_256: 'sha256' },
       Charset: { UTF_8: 'utf8' },
       computeDigest: (_alg, str) => Array.from(crypto.createHash('sha256').update(String(str), 'utf8').digest()),
+      computeRsaSha256Signature: (value, key) => {
+        const sign = crypto.createSign('RSA-SHA256');
+        sign.update(String(value));
+        sign.end();
+        return Array.from(sign.sign(String(key)));
+      },
+      base64EncodeWebSafe: (value) => {
+        if (Array.isArray(value)) return Buffer.from(value).toString('base64url');
+        return Buffer.from(String(value), 'utf8').toString('base64url');
+      },
       getUuid: () => crypto.randomUUID(),
       formatDate: (d) => d.toISOString().slice(0, 10)
+    },
+    UrlFetchApp: {
+      fetch: options.urlFetch || (() => {
+        throw new Error('UrlFetchApp não mockado neste teste');
+      })
     },
     ContentService: {
       MimeType: { JSON: 'application/json', ICAL: 'text/calendar' },
@@ -619,6 +634,173 @@ test('Code.gs: rotas e teste de agenda exigem token válido (e rotas exigem Prem
   assert.equal(freeRoutes.code, 'PLAN_REQUIRED');
 });
 
+test('Code.gs: verificação Google Play calcula plano efetivo e exige configuração do service account', () => {
+  const { sandbox } = createCodeGsSandbox();
+  const now = Date.now();
+  const activeEval = sandbox.evaluatePlaySubscriptionResponse_({
+    expiryTimeMillis: String(now + 86400000),
+    acknowledgementState: 0,
+    subscriptionState: 'SUBSCRIPTION_STATE_ACTIVE'
+  }, now);
+  assert.equal(activeEval.ok, true);
+  assert.equal(activeEval.active, true);
+  assert.equal(activeEval.acknowledged, false);
+  assert.ok(activeEval.until);
+
+  const expiredEval = sandbox.evaluatePlaySubscriptionResponse_({
+    expiryTimeMillis: String(now - 1000),
+    acknowledgementState: 1,
+    subscriptionState: 'SUBSCRIPTION_STATE_EXPIRED'
+  }, now);
+  assert.equal(expiredEval.active, false);
+
+  const baseRow = new Array(19).fill('');
+  baseRow[9] = 'free';
+  baseRow[10] = '';
+  baseRow[15] = 'fisioflow_pro_anual';
+  baseRow[16] = '2099-01-01T00:00:00.000Z';
+  const playPlan = sandbox.getEffectiveUserPlanFromRow_(baseRow);
+  assert.equal(playPlan.plan, 'pro');
+  assert.equal(playPlan.source, 'play');
+  assert.equal(playPlan.playSku, 'fisioflow_pro_anual');
+
+  const expiredRow = baseRow.slice();
+  expiredRow[16] = '2000-01-01T00:00:00.000Z';
+  const expiredPlan = sandbox.getEffectiveUserPlanFromRow_(expiredRow);
+  assert.equal(expiredPlan.plan, 'free');
+  assert.equal(expiredPlan.playExpired, true);
+
+  const pioneerRow = baseRow.slice();
+  pioneerRow[9] = 'pro';
+  pioneerRow[10] = '';
+  const pioneerPlan = sandbox.getEffectiveUserPlanFromRow_(pioneerRow);
+  assert.equal(pioneerPlan.plan, 'pro');
+  assert.equal(pioneerPlan.source, 'account');
+
+  // Sem service account configurado, o endpoint deve falhar de forma explícita e não autopromover.
+  const reg = JSON.parse(sandbox.doPost({
+    postData: { contents: JSON.stringify({
+      action: 'register_user', storageMode: 'user_drive', onlyNew: true,
+      usuarioId: 'usr_play_no_config', email: 'play.noconfig@gmail.com', pin: '123456', nome: 'Dra. Play'
+    }) }
+  }).getContent());
+  assert.equal(reg.success, true);
+  const verify = JSON.parse(sandbox.doPost({
+    postData: { contents: JSON.stringify({
+      action: 'verify_play_purchase', usuarioId: 'usr_play_no_config',
+      productId: 'fisioflow_pro_anual', purchaseToken: 'token-de-teste'
+    }) }
+  }).getContent());
+  assert.equal(verify.success, false);
+  assert.equal(verify.code, 'PLAY_VERIFICATION_NOT_CONFIGURED');
+  const status = JSON.parse(sandbox.doGet({
+    parameter: { action: 'account_status', usuarioId: 'usr_play_no_config' }
+  }).getContent());
+  assert.equal(status.plan, 'free');
+});
+
+test('Code.gs: verificação de assinatura Google Play usa service account, grava hash do token e reconhece a compra', () => {
+  const { privateKey } = crypto.generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' }
+  });
+  const sa = {
+    client_email: 'play-verifier@test.iam.gserviceaccount.com',
+    private_key: privateKey,
+    private_key_id: 'kid_test_123',
+    token_uri: 'https://oauth2.googleapis.com/token'
+  };
+  let subscriptionExpiry = Date.now() + 86400000;
+  let ackCalls = 0;
+  const urlFetch = (url, opts) => {
+    const address = String(url);
+    const response = (code, body) => ({
+      getResponseCode: () => code,
+      getContentText: () => body
+    });
+    if (address.includes('oauth2.googleapis.com/token')) {
+      assert.ok(opts && opts.payload && String(opts.payload.assertion).split('.').length === 3, 'JWT do service account deve ter 3 partes');
+      return response(200, JSON.stringify({ access_token: 'fake-access-token', expires_in: 3600 }));
+    }
+    if (/:acknowledge$/.test(address)) {
+      ackCalls++;
+      assert.equal(opts.method, 'post');
+      assert.equal(opts.headers.Authorization, 'Bearer fake-access-token');
+      return response(204, '');
+    }
+    if (address.includes('/purchases/subscriptions/')) {
+      assert.equal(opts.method, 'get');
+      assert.equal(opts.headers.Authorization, 'Bearer fake-access-token');
+      return response(200, JSON.stringify({
+        expiryTimeMillis: String(subscriptionExpiry),
+        acknowledgementState: 0,
+        subscriptionState: 'SUBSCRIPTION_STATE_ACTIVE',
+        lineItems: [{ productId: 'fisioflow_pro_anual' }]
+      }));
+    }
+    throw new Error('URL inesperada: ' + address);
+  };
+
+  const env = createCodeGsSandbox({
+    FISIOFLOW_PLAY_SERVICE_ACCOUNT_JSON: JSON.stringify(sa)
+  }, { urlFetch });
+  const { sandbox } = env;
+  const reg = JSON.parse(sandbox.doPost({
+    postData: { contents: JSON.stringify({
+      action: 'register_user', storageMode: 'user_drive', onlyNew: true,
+      usuarioId: 'usr_play_verified', email: 'play.verified@gmail.com', pin: '654321', nome: 'Dra. Play'
+    }) }
+  }).getContent());
+  assert.equal(reg.success, true);
+
+  const token = 'purchase-token-de-teste-abc123';
+  const verified = JSON.parse(sandbox.doPost({
+    postData: { contents: JSON.stringify({
+      action: 'verify_play_purchase', usuarioId: 'usr_play_verified',
+      productId: 'fisioflow_pro_anual', purchaseToken: token
+    }) }
+  }).getContent());
+  assert.equal(verified.success, true);
+  assert.equal(verified.subscriptionActive, true);
+  assert.equal(verified.plan, 'pro');
+  assert.equal(verified.planSource, 'play');
+  assert.equal(verified.basePlan, 'free');
+  assert.equal(verified.playSku, 'fisioflow_pro_anual');
+  assert.equal(verified.acknowledged, true, 'Compra ativa pendente deve ser reconhecida');
+  assert.equal(ackCalls, 1);
+
+  const status = JSON.parse(sandbox.doGet({
+    parameter: { action: 'account_status', usuarioId: 'usr_play_verified' }
+  }).getContent());
+  assert.equal(status.plan, 'pro');
+  assert.equal(status.basePlan, 'free');
+  assert.equal(status.playSku, 'fisioflow_pro_anual');
+
+  const row = env.masterSs.getSheetByName('_Usuarios').getDataRange().getValues()[1];
+  assert.equal(row[15], 'fisioflow_pro_anual');
+  assert.equal(row[17], crypto.createHash('sha256').update(token, 'utf8').digest('hex'), 'Deve armazenar apenas o hash do purchase token');
+  assert.ok(row[16], 'PlayUntil deve ser preenchido');
+  assert.ok(row[18], 'PlayVerifiedAt deve ser preenchido');
+
+  // Assinatura expirada: plano efetivo volta a Free, mas o histórico da verificação fica registrado.
+  subscriptionExpiry = Date.now() - 1000;
+  const expired = JSON.parse(sandbox.doPost({
+    postData: { contents: JSON.stringify({
+      action: 'verify_play_purchase', usuarioId: 'usr_play_verified',
+      productId: 'fisioflow_pro_anual', purchaseToken: token
+    }) }
+  }).getContent());
+  assert.equal(expired.success, true);
+  assert.equal(expired.subscriptionActive, false);
+  assert.equal(expired.plan, 'free');
+  const statusExpired = JSON.parse(sandbox.doGet({
+    parameter: { action: 'account_status', usuarioId: 'usr_play_verified' }
+  }).getContent());
+  assert.equal(statusExpired.plan, 'free');
+  assert.equal(statusExpired.playVerifiedAt !== '', true);
+});
+
 test('Frontend: backup não exporta credenciais, CSV neutraliza fórmulas e exclusão/LGPD limpa anexos locais', () => {
   const buildBackupProfile = extractFn('buildBackupProfile');
   const csvCell = extractFn('csvCell');
@@ -666,7 +848,7 @@ test('Frontend: matriz exata Free (10 ativos + recursos liberados) vs Premium (1
       'register_user', 'update_pin', 'delete_account',
       'request_pin_reset', 'confirm_pin_reset',
       'link_user_drive_sheet', 'export_legacy_data', 'confirm_legacy_migration',
-      'track_access', 'activate_plan_purchase'
+      'track_access', 'activate_plan_purchase', 'verify_play_purchase'
     ]
   };
   vm.createContext(scope);
@@ -715,6 +897,11 @@ test('Frontend: matriz exata Free (10 ativos + recursos liberados) vs Premium (1
   scope.config.plan = 'free';
   scope.config.playSku = 'fisioflow_pro_anual';
   assert.equal(scope.getActivePlan(), 'pro', 'Assinatura Google Play ativa não pode ser sobrescrita pelo plano-base Free');
+  scope.config.playUntil = '2099-01-01T00:00:00.000Z';
+  assert.equal(scope.getActivePlan(), 'pro', 'Assinatura Google Play vigente mantém Premium');
+  scope.config.playUntil = '2000-01-01T00:00:00.000Z';
+  assert.equal(scope.getActivePlan(), 'free', 'Assinatura Google Play expirada deixa de dar Premium');
+  scope.config.playUntil = '';
   delete scope.config.playSku;
   assert.equal(scope.getActivePlan(), 'free', 'Cancelada a assinatura local, volta ao plano-base Free');
 
@@ -754,6 +941,9 @@ test('Frontend: matriz exata Free (10 ativos + recursos liberados) vs Premium (1
   assert.ok(!htmlSource.includes('1006150921481-phsaf0s3j0ie65d69j3l1uth3b895148'), 'atendimentos.html não deve usar o Client ID OAuth do projeto antigo');
   assert.ok(htmlSource.includes('475058268475-dplfvik14ntar091j2mltlpc8tbbjsln.apps.googleusercontent.com'), 'atendimentos.html deve usar o novo Client ID OAuth dedicado do FisioFlow App');
   assert.ok(htmlSource.includes('async function syncPlayStorePurchasesOnStartup('), 'Deve suportar restauração automática e manual de assinaturas Google Play');
+  assert.ok(htmlSource.includes("action: 'verify_play_purchase'"), 'Frontend deve verificar a assinatura no servidor via verify_play_purchase');
+  assert.ok(codeGsSource.includes("action === 'verify_play_purchase'"), 'Code.gs deve expor a verificação server-side de assinatura');
+  assert.ok(codeGsSource.includes('FISIOFLOW_PLAY_SERVICE_ACCOUNT_JSON'), 'Code.gs deve usar service account configurada em Script Properties');
   assert.ok(htmlSource.includes('id="btnRestorePlayPurchase"'), 'Modal de upgrade na Play Store deve oferecer botão de restaurar assinatura');
   assert.ok(fs.existsSync(path.join(rootDir, 'PLAY_STORE_CHECKLIST.md')), 'PLAY_STORE_CHECKLIST.md deve existir');
   assert.ok(fs.existsSync(path.join(rootDir, 'playstore-assets', 'icon-512x512.png')), 'Ícone 512x512 para Play Store deve existir');
@@ -766,7 +956,7 @@ test('Frontend: matriz exata Free (10 ativos + recursos liberados) vs Premium (1
   assert.ok(twaGradle.includes('targetSdk 36') && twaGradle.includes('signingConfigs'), 'build.gradle do TWA deve mirar targetSdk 36 e suportar signingConfigs');
   assert.ok(twaGradle.includes("hostName: 'matheusdochapeu-hub.github.io'") && twaGradle.includes("applicationId: 'io.github.matheusdochapeu_hub.fisioflow'"), 'TWA deve apontar diretamente para o GitHub Pages sem dependência de Netlify');
   assert.ok(!htmlSource.includes('class="welcome-choice-arrow"'), 'Cards da tela inicial não devem exibir setas à direita');
-  assert.ok(swSource.includes("fisioflow-v97"), 'sw.js deve estar com CACHE_VERSION atualizado');
+  assert.ok(swSource.includes("fisioflow-v98"), 'sw.js deve estar com CACHE_VERSION atualizado');
   assert.ok(!htmlSource.includes('AKfycbyPVtxIN2llbdL63tSDVKcKOR6MHIkj6Ond_F_t-UYFAPNse63EgrMcnoBtWkVasTSH'), 'atendimentos.html não deve apontar para o Apps Script do FisioFlow original');
   assert.ok(!codeGsSource.includes('15KQib53SsZE-Se-MIfu1SmNSsIVZ8Q1J'), 'Code.gs não deve apontar para a pasta do Drive do FisioFlow original');
 });

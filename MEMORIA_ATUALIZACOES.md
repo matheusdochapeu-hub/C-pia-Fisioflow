@@ -301,7 +301,7 @@ Versão do Service Worker: `fisioflow-v65` (`sw.js`)
   - Pacientes no mesmo endereço retornam `distanceKm: 0`, `durationMin: 0` e `sameLocation: true`.
   - Exibição de conector suave e verde `"📍 Mesmo endereço / Sem deslocamento (0 min • 0 km)"`, eliminando falsos alertas de trânsito ou atraso.
 - **3. Google Agenda — Usuário Logado, Título Estritamente Nome do Paciente e Cores Automáticas:**
-  - Eventos criados exclusivamente para a conta logada do profissional autenticado, com blindagem total contra contas pessoais do desenvolvedor (`@usp.br` / `matheusrodrigues1917@usp.br`).
+  - Eventos criados exclusivamente para a conta logada do profissional autenticado, com blindagem total contra contas pessoais do desenvolvedor (`@usp.br` / `conta.institucional@usp.br`).
   - Título do evento no Google Agenda e feeds iCalendar com o formato estrito "Nome do Paciente" e só.
   - Atribuição automática de cor (`colorId` de 1 a 11) determinística para cada paciente na Google Agenda.
 - **4. Evoluções — Saturação de Oxigênio (SPO2), Copiar Conduta Anterior e Observações:**

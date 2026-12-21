@@ -14,6 +14,7 @@ Este guia concentra **tudo pronto para copiar e colar** no GitHub Pages, no Goog
 - Confirme que os endereços abaixo abrem com **HTTPS 200 OK**:
   - `https://matheusdochapeu-hub.github.io/C-pia-Fisioflow/atendimentos.html`
   - `https://matheusdochapeu-hub.github.io/C-pia-Fisioflow/privacidade.html`
+- **Cabeçalhos de segurança:** o GitHub Pages não permite cabeçalhos HTTP customizados. O app carrega CSP e Referrer-Policy via `<meta>` e inclui frame-busting contra clickjacking; para HSTS, X-Frame-Options e Permissions-Policy completos, publique o mesmo build também via Netlify/Cloudflare (o arquivo `_headers` já está pronto para Netlify).
 
 > **Dica de nome da URL (opcional):** se quiser uma URL mais bonita que `/C-pia-Fisioflow/` (ex.: `/fisioflow-play/`), basta renomear o repositório no GitHub e me avisar para ajustar `basePath` em `android-twa/app/build.gradle` antes de gerar o `.aab`.
 
@@ -63,9 +64,23 @@ Em **Monetizar com o Google Play > Produtos > Assinaturas**, crie exatamente est
 | **FisioFlow Premium Mensal** | `fisioflow_pro_mensal` | **R$ 29,90** | Mensal |
 | **FisioFlow Premium Anual** | `fisioflow_pro_anual` | **R$ 304,98** *(15% OFF)* | Anual |
 
-- O app já possui ativação imediata pós-compra via **Digital Goods API (`PaymentRequest`)** e restauração automática/manual de assinatura (**🔄 Já assinei · Restaurar assinatura Google Play**). O entitlement local guarda apenas o SKU; o `purchaseToken` não é persistido no aparelho.
+- O app já possui ativação imediata pós-compra via **Digital Goods API (`PaymentRequest`)** e restauração automática/manual de assinatura (**🔄 Já assinei · Restaurar assinatura Google Play**). O entitlement local guarda apenas o SKU; o `purchaseToken` não é persistido no aparelho. Quando o servidor está configurado (seção 2.1), a assinatura é confirmada na Google Play Developer API e reconhecida (acknowledge) pelo Apps Script.
 - No ambiente TWA (`?source=playstore`), o botão Pix externo e o banner de instalação PWA são ocultados automaticamente para conformidade 100% com a política de pagamentos do Google Play.
 - **Cancelamento:** excluir a conta não cancela a assinatura. O modal de exclusão e a política de privacidade orientam o usuário a gerenciar em **Play Store > Assinaturas**.
+
+### 2.1 Verificação server-side da assinatura (anti-fraude)
+
+O endpoint `verify_play_purchase` do `Code.gs` consulta a Google Play Developer API, reconhece a compra e registra em `_Usuarios` as colunas `PlaySku`, `PlayUntil`, `PlayTokenHash` (SHA-256 — nunca o token) e `PlayVerifiedAt`. O plano efetivo é a soma do plano-base (Pioneiro/promo) com a assinatura Google Play ativa.
+
+1. No Google Cloud, ative a **Google Play Android Developer API** no projeto do app.
+2. Crie uma **service account** e baixe a chave JSON. **Nunca commite esse JSON.**
+3. No Play Console, em **Configuração > Acesso à API** (ou **Usuários e permissões**), vincule a service account ao app e conceda a permissão necessária para consultar e reconhecer assinaturas.
+4. No Apps Script, em **Configurações do projeto > Propriedades do script**, adicione:
+   - `FISIOFLOW_PLAY_SERVICE_ACCOUNT_JSON` = conteúdo completo do JSON da service account.
+5. Publique uma nova versão do `Code.gs`.
+6. Teste com uma conta de licença de teste: após comprar/restaurar, o app deve mostrar o plano ativo via Google Play e o servidor deve registrar `PlaySku`, `PlayUntil`, `PlayTokenHash` e `PlayVerifiedAt`. A verificação é limitada a 20 consultas por hora por usuário.
+
+> O package e os SKUs usados no servidor são constantes: `io.github.matheusdochapeu_hub.fisioflow`, `fisioflow_pro_mensal` e `fisioflow_pro_anual`. O `FISIOFLOW_BILLING_SECRET` antigo continua apenas para ativação manual/legado e não é usado nessa verificação. Sem a service account configurada, o app cai no entitlement local da Digital Goods API; configurar a variável é o que ativa a validação no servidor.
 
 ---
 
@@ -134,7 +149,7 @@ Em **Monetizar com o Google Play > Produtos > Assinaturas**, crie exatamente est
   - *Informações pessoais → Número de telefone / Endereço (opcionais):* Coletados localmente/no Drive do próprio usuário (finalidade: Funcionalidade do app — recibos e rotas) — enviados apenas ao serviço de rotas/CEP quando a função é usada.
   - *Localização aproximada/precisa (opcional):* Apenas quando o usuário aciona check-in com localização ou rotas (não é coletada em segundo plano; não compartilhada com anunciantes).
   - *Atividade no app (métricas agregadas anônimas):* Contagem anônima de acessos sem identificação pessoal.
-  - *Exames/documentos anexados:* armazenados somente no aparelho (IndexedDB local), não enviados à planilha nem ao backup; apagados ao excluir o paciente ou a conta.
+  - *Exames/documentos anexados:* armazenados no aparelho (IndexedDB local) e incluídos no backup JSON exportado pelo profissional; não são enviados automaticamente à planilha; apagados do aparelho ao excluir o paciente ou a conta.
 - **Prontuários de pacientes:** nas contas atuais ficam no dispositivo e no Google Drive pessoal do próprio profissional (`drive.file`), sob controle do profissional (Controlador LGPD). Contas da versão beta anterior podem manter planilha legada sob controle do desenvolvedor até a migração assistida; depois da migração, ela é enviada para a Lixeira.
 - **Assinaturas:** processadas exclusivamente pela Google Play; a exclusão da conta não cancela a assinatura — o usuário deve gerenciar em *Play Store > Assinaturas*.
 

@@ -162,7 +162,7 @@ O FisioFlow foi desenhado sob o princípio de **Privacy by Design** e em estrita
 ### 2. 📁 Armazenamento Descentralizado no Google Drive do Usuário
 - Nas contas atuais, cada profissional possui sua **própria planilha isolada no Google Sheets** (`FisioFlow — [Nome]`), criada com autorização `drive.file` diretamente na conta Google dele.
 - O servidor central mantém apenas metadados de conta e métricas agregadas, não fichas médicas ou dados financeiros de pacientes das contas atuais.
-- Exames/documentos anexados ficam apenas no aparelho (IndexedDB local) e não são enviados à planilha nem ao backup.
+- Exames/documentos anexados ficam no aparelho (IndexedDB local) e podem ser incluídos no backup JSON exportado pelo profissional; não são enviados automaticamente à planilha.
 
 ### 3. ⚙️ Sincronização da Aba `Configuracao` na Planilha
 - Todas as preferências inseridas na aba de **Configurações** (Nome Profissional, Registro CREFITO, Contato, Endereço Base / Consultório, Consumo do Veículo Km/L e Preço da Gasolina) são gravadas automaticamente na aba `Configuracao` da planilha privada do usuário, garantindo portabilidade e sincronização entre múltiplos dispositivos.

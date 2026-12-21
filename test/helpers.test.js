@@ -341,7 +341,7 @@ describe('Google Calendar Integration Helpers', () => {
     const mockStorage = {
       getItem(key) {
         if (key === 'ff_calendar_id') return 'primary';
-        if (key === 'ff_google_user_email') return 'corredoresantifascistas@gmail.com';
+        if (key === 'ff_google_user_email') return 'teste.fisioflow@example.com';
         return null;
       }
     };
@@ -352,14 +352,14 @@ describe('Google Calendar Integration Helpers', () => {
     });
 
     const resolved = getUserCalendarIdFn();
-    assert.equal(resolved, 'corredoresantifascistas@gmail.com');
+    assert.equal(resolved, 'teste.fisioflow@example.com');
     assert.notEqual(resolved.toLowerCase(), 'primary');
   });
 
   test('buildGCalTemplateUrl formats patient session correctly with authuser', () => {
     const getSchedulePatientDisplayName = (sc) => sc.pacienteNome || 'Dona Maria';
     const getSchedulePatientObj = () => ({ endereco: 'Rua das Flores, 123', bairro: 'Centro', cidade: 'Ribeirão Preto' });
-    const getUserCalendarId = () => 'corredoresantifascistas@gmail.com';
+    const getUserCalendarId = () => 'teste.fisioflow@example.com';
 
     const buildGCalTemplateUrlFn = extractFnWithScope('buildGCalTemplateUrl', {
       getSchedulePatientDisplayName,
@@ -382,13 +382,13 @@ describe('Google Calendar Integration Helpers', () => {
     assert.match(url, /calendar\.google\.com\/calendar\/render\?action=TEMPLATE/);
     assert.match(url, /text=Dona%20Maria/);
     assert.match(url, /dates=20261110T140000%2F20261110T145000/);
-    assert.match(url, /authuser=corredoresantifascistas%40gmail\.com/);
+    assert.match(url, /authuser=teste.fisioflow%40example.com/);
   });
 
   test('buildGCalTemplateUrl formats vacation block with all-day start and duration', () => {
     const getSchedulePatientDisplayName = () => '🏖️ Férias';
     const getSchedulePatientObj = () => null;
-    const getUserCalendarId = () => 'corredoresantifascistas@gmail.com';
+    const getUserCalendarId = () => 'teste.fisioflow@example.com';
 
     const buildGCalTemplateUrlFn = extractFnWithScope('buildGCalTemplateUrl', {
       getSchedulePatientDisplayName,
@@ -428,7 +428,7 @@ describe('Google Calendar Integration Helpers', () => {
     };
     const openScheduleInGCalUrlFn = extractFnWithScope('openScheduleInGCalUrl', {
       schedules: [scSynced],
-      getUserCalendarId: () => 'scarletsantos7@gmail.com',
+      getUserCalendarId: () => 'segundo.teste@example.com',
       window: mockWindow,
       scriptUrl: () => 'demo',
       buildGCalTemplateUrl: () => ''
@@ -436,7 +436,7 @@ describe('Google Calendar Integration Helpers', () => {
 
     openScheduleInGCalUrlFn('sc_synced_1');
     assert.match(openedUrl, /calendar\.google\.com\/calendar\/r\/day\/2026\/11\/10/);
-    assert.match(openedUrl, /authuser=scarletsantos7%40gmail\.com/);
+    assert.match(openedUrl, /authuser=segundo.teste%40example.com/);
   });
 
   test('buildIcsFeed_ in Code.gs produces valid RFC 5545 iCalendar feed', () => {
@@ -465,7 +465,7 @@ describe('Google Calendar Integration Helpers', () => {
         DuracaoMin: 50,
         Status: 'Agendado'
       }
-    ], 'scarletsantos7@gmail.com');
+    ], 'segundo.teste@example.com');
 
     assert.match(feed, /BEGIN:VCALENDAR/);
     assert.match(feed, /X-WR-CALNAME:Fisioflow/);
@@ -968,7 +968,7 @@ describe('Third-Party Distribution & Onboarding Readiness', () => {
   });
 
   test('atendimentos.html does not contain hardcoded developer personal email in user fields', () => {
-    assert.equal(html.includes('matheusrodrigues1917@usp.br'), false);
+    assert.equal(html.includes('teste.dev@usp.br'), false);
   });
 });
 
@@ -1026,14 +1026,14 @@ describe('Evoluções com SPO2/Observações, Check-in Diário & Google Agenda (
     assert.ok(parseInt(c3) >= 1 && parseInt(c3) <= 11, 'Cor deve estar entre 1 e 11');
   });
 
-  test('blindagem contra agenda da USP: proíbe uso de matheusrodrigues1917@usp.br', () => {
+  test('blindagem contra agenda da USP: proíbe uso de teste.dev@usp.br', () => {
     function isForbidden(em) {
       const s = String(em || '').toLowerCase();
-      return s.includes('matheusrodrigues1917@usp.br') || s.includes('@usp.br');
+      return s.includes('teste.dev@usp.br') || s.includes('@usp.br');
     }
-    assert.equal(isForbidden('matheusrodrigues1917@usp.br'), true);
+    assert.equal(isForbidden('teste.dev@usp.br'), true);
     assert.equal(isForbidden('outro@usp.br'), true);
-    assert.equal(isForbidden('scarletsantos7@gmail.com'), false);
+    assert.equal(isForbidden('segundo.teste@example.com'), false);
   });
 });
 
@@ -1178,13 +1178,13 @@ describe('Transparência e Sincronização Google Agenda (v33)', () => {
     }
 
     // Caso 1: Usuário digitou e-mail, mas ainda não autenticou no OAuth
-    const unauthenticatedUser = resolveBannerState('corredoresantifascistas@gmail.com', false);
+    const unauthenticatedUser = resolveBannerState('teste.fisioflow@example.com', false);
     assert.equal(unauthenticatedUser.hideBanner, false, 'Banner não deve sumir antes de conectar');
     assert.match(unauthenticatedUser.statusText, /Ativar/);
     assert.equal(unauthenticatedUser.badge, 'amber');
 
     // Caso 2: Usuário autenticado com OAuth ativo
-    const authenticatedUser = resolveBannerState('corredoresantifascistas@gmail.com', true);
+    const authenticatedUser = resolveBannerState('teste.fisioflow@example.com', true);
     assert.equal(authenticatedUser.hideBanner, true, 'Banner pode ser recolhido quando conectado ao vivo');
     assert.match(authenticatedUser.statusText, /Ao Vivo/);
 
@@ -1194,13 +1194,13 @@ describe('Transparência e Sincronização Google Agenda (v33)', () => {
   });
 
   test('Geração correta de URLs de Assinatura iCal direta no Google Agenda', () => {
-    const rawFeedUrl = 'https://script.google.com/macros/s/AKfycbzp_fake/exec?action=calendar_feed&usuarioId=corredoresantifascistas';
+    const rawFeedUrl = 'https://script.google.com/macros/s/AKfycbzp_fake/exec?action=calendar_feed&usuarioId=teste.fisioflow';
     const webcalFeedUrl = rawFeedUrl.replace(/^https?:\/\//i, 'webcal://');
     const gcalSubUrl = 'https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(webcalFeedUrl);
 
     assert.ok(webcalFeedUrl.startsWith('webcal://'));
     assert.ok(gcalSubUrl.startsWith('https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2F'));
-    assert.ok(gcalSubUrl.includes('usuarioId%3Dcorredoresantifascistas'));
+    assert.ok(gcalSubUrl.includes('usuarioId%3Dteste.fisioflow'));
   });
 
   test('Notificação de agendamento é honesta e só confirma Google Agenda se evento existir', () => {
@@ -1233,7 +1233,7 @@ describe('Transparência e Sincronização Google Agenda (v33)', () => {
   test('resolveSpreadsheet_ lógica de matching multi-tenant encontra usuário por email ou usuarioId', () => {
     const usersSheetData = [
       ['ID', 'Email', 'Nome', 'Documento', 'SpreadsheetID'],
-      ['usr_123', 'corredoresantifascistas@gmail.com', 'Camila Santos', 'CREFITO-123', 'sheet_abc_456']
+      ['usr_123', 'teste.fisioflow@example.com', 'Camila Santos', 'CREFITO-123', 'sheet_abc_456']
     ];
 
     function mockResolveUser(usuarioId, meta) {
@@ -1263,13 +1263,13 @@ describe('Transparência e Sincronização Google Agenda (v33)', () => {
     assert.equal(res1.found, true);
     assert.equal(res1.sheetId, 'sheet_abc_456');
 
-    // Cenário 2: Feed iCal passou apenas usuarioId=corredoresantifascistas@gmail.com
-    const res2 = mockResolveUser('corredoresantifascistas@gmail.com', {});
+    // Cenário 2: Feed iCal passou apenas usuarioId=teste.fisioflow@example.com
+    const res2 = mockResolveUser('teste.fisioflow@example.com', {});
     assert.equal(res2.found, true, 'Deve encontrar a planilha mesmo se passar email no lugar do ID');
     assert.equal(res2.sheetId, 'sheet_abc_456');
 
     // Cenário 3: Passou email no meta
-    const res3 = mockResolveUser('', { email: 'corredoresantifascistas@gmail.com' });
+    const res3 = mockResolveUser('', { email: 'teste.fisioflow@example.com' });
     assert.equal(res3.found, true);
     assert.equal(res3.sheetId, 'sheet_abc_456');
   });

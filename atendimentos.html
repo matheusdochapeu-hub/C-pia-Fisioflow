@@ -3,8 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://accounts.google.com https://script.google.com https://script.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https:; frame-src 'self' https://accounts.google.com https://docs.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://docs.google.com;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://accounts.google.com https://script.google.com https://script.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https:; frame-src 'self' https://accounts.google.com https://docs.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://docs.google.com; upgrade-insecure-requests;">
 <meta name="referrer" content="strict-origin-when-cross-origin">
+<script>
+/* Mitigação de clickjacking para hospedagens sem cabeçalhos customizados (ex.: GitHub Pages). */
+(function(){
+  try {
+    if (window.top && window.self && window.top !== window.self) {
+      try { window.top.location = window.self.location.href; }
+      catch (e) { document.documentElement.style.display = 'none'; }
+    }
+  } catch (e) {}
+})();
+</script>
 <title>FisioFlow · Atendimentos, Prontuários & Gestão de Fisioterapia</title>
 <meta name="description" content="FisioFlow — Aplicativo PWA para gestão de atendimentos, prontuários CREFITO, evoluções clínicas e controle financeiro de fisioterapia.">
 <meta name="theme-color" content="#B5542E">
@@ -2970,7 +2981,7 @@
 
     <div id="backupBox" class="card hidden" style="margin-top:16px;">
       <div style="font-weight:700;color:var(--ink);margin-bottom:4px;">Backup dos dados</div>
-      <p style="font-size:12.5px;color:var(--ink-soft);line-height:1.55;margin:0 0 12px;">O <strong>.json</strong> guarda cadastros, evoluções e agendamentos. O <strong>.csv</strong> exporta apenas os lançamentos financeiros. Exames/documentos anexados ficam somente neste aparelho e <strong>não</strong> entram no backup. Por conter dados sensíveis de saúde, guarde o arquivo com segurança.</p>
+      <p style="font-size:12.5px;color:var(--ink-soft);line-height:1.55;margin:0 0 12px;">O <strong>.json</strong> guarda cadastros, evoluções, agendamentos e os anexos locais de exames/documentos (o arquivo pode ficar grande). O <strong>.csv</strong> exporta apenas os lançamentos financeiros. Por conter dados sensíveis de saúde, guarde o arquivo com segurança.</p>
       <div class="btn-row" style="margin-top:0;">
         <button class="btn ghost" style="flex:1;" onclick="exportBackup('json')">&#11015; Backup (.json)</button>
         <button class="btn ghost" style="flex:1;" onclick="exportBackup('csv')">&#128202; Planilha (.csv)</button>
@@ -3628,6 +3639,11 @@ function getActivePlan(){
   if(!config.usuarioId) return 'free';
   // Assinatura ativa restaurada/confirmada pela Google Play no aparelho.
   if(config.playSku === PLAY_BILLING_PRO_PRODUCT_ID || config.playSku === PLAY_BILLING_PRO_ANNUAL_ID){
+    var playUntilStr = String(config.playUntil || '').trim();
+    if(playUntilStr){
+      var playExpMs = Date.parse(playUntilStr.length === 10 ? (playUntilStr + 'T23:59:59Z') : playUntilStr);
+      if(!isNaN(playExpMs) && playExpMs < Date.now()) return 'free';
+    }
     return 'pro';
   }
   var basePlan = String(config.planBase !== undefined
@@ -3671,6 +3687,7 @@ function canCreateActivePatient(){
 
 var _playStoreTwaVerified = false;
 var _playStoreTwaCheckStarted = false;
+var _playRestoreInFlight = false;
 
 async function detectPlayStoreTwaRuntimeAsync(){
   if(isPlayStoreTwaRuntime()) return true;
@@ -3683,6 +3700,7 @@ async function detectPlayStoreTwaRuntimeAsync(){
     if(service){
       _playStoreTwaVerified = true;
       syncPlayStoreComplianceUI();
+      maybeRestorePlayEntitlement();
       return true;
     }
   } catch(e){}
@@ -3701,6 +3719,22 @@ function isPlayStoreTwaRuntime(){
     if(qs.indexOf('source=playstore') > -1 || qs.indexOf('twa=1') > -1) return true;
   } catch(e){}
   return false;
+}
+
+function maybeRestorePlayEntitlement(){
+  if(!config || !config.usuarioId) return;
+  if(!isPlayStoreTwaRuntime()) return;
+  if(_playRestoreInFlight) return;
+  try {
+    if(typeof syncPlayStorePurchasesOnStartup === 'function'){
+      _playRestoreInFlight = true;
+      Promise.resolve(syncPlayStorePurchasesOnStartup(false)).then(function(){
+        _playRestoreInFlight = false;
+      }, function(){
+        _playRestoreInFlight = false;
+      });
+    }
+  } catch(e){ _playRestoreInFlight = false; }
 }
 
 function syncPlayStoreComplianceUI(){
@@ -3800,6 +3834,9 @@ async function applyPlayStoreProEntitlement(sku, purchaseToken, silent){
     }
     if(sku && validSkus.indexOf(sku) > -1){
       config.playSku = sku;
+      // A validade real é preenchida pela verificação na Google Play (servidor);
+      // sem ela, o entitlement local não expira até a próxima consulta.
+      config.playUntil = '';
     }
     // O purchaseToken é usado apenas na confirmação/verificação; não deve ficar persistido no aparelho.
     try { delete config.playPurchaseToken; } catch(e) { config.playPurchaseToken = undefined; }
@@ -3814,6 +3851,40 @@ async function applyPlayStoreProEntitlement(sku, purchaseToken, silent){
   if(!silent){
     showToast('✅ FisioFlow Premium ativo via Google Play!', 'ok');
   }
+}
+
+async function verifyPlayPurchaseWithServer(sku, purchaseToken, silent){
+  if(!purchaseToken || !config || !config.usuarioId) return null;
+  try {
+    var r = await postAction({
+      action: 'verify_play_purchase',
+      productId: sku,
+      purchaseToken: purchaseToken,
+      packageName: PLAY_STORE_PACKAGE_ID
+    });
+    if(r && r.success){
+      if(config){
+        if(typeof r.basePlan === 'string'){
+          config.planBase = (r.basePlan === 'pro') ? 'pro' : 'free';
+          config.planUntil = String(r.basePlanUntil || '').trim();
+        }
+        if(r.playSku){
+          config.playSku = String(r.playSku);
+          config.playUntil = String(r.playUntil || '').trim();
+        } else if(r.playVerifiedAt){
+          try { delete config.playSku; } catch(e) { config.playSku = ''; }
+          try { delete config.playUntil; } catch(e) { config.playUntil = ''; }
+        }
+        config.plan = getActivePlan();
+        try { localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); } catch(e){}
+      }
+      if(typeof refreshUiAfterPlanChange === 'function') refreshUiAfterPlanChange();
+      return r;
+    }
+  } catch(e){
+    if(!silent) console.warn('Verificação de assinatura na Google Play indisponível no servidor:', e && e.message ? e.message : e);
+  }
+  return null;
 }
 
 async function syncPlayStorePurchasesOnStartup(showFeedback){
@@ -3833,6 +3904,19 @@ async function syncPlayStorePurchasesOnStartup(showFeedback){
       return item && validSkus.indexOf(item.itemId) > -1;
     });
     if(active){
+      var verified = await verifyPlayPurchaseWithServer(active.itemId, active.purchaseToken || '', !showFeedback);
+      if(verified){
+        if(verified.subscriptionActive){
+          if(showFeedback) showToast('✅ Assinatura Google Play confirmada!', 'ok');
+        } else if(verified.plan === 'pro'){
+          if(showFeedback) showToast('✅ Seu plano Premium está ativo.', 'ok');
+        } else {
+          if(showFeedback) showToast('⚠️ A Google Play não confirmou uma assinatura ativa.', 'err');
+        }
+        if(showFeedback) closeModal();
+        return !!(verified.subscriptionActive || verified.plan === 'pro');
+      }
+      // Servidor de verificação ainda não configurado/offline: mantém o entitlement local da Google Play.
       await applyPlayStoreProEntitlement(active.itemId, active.purchaseToken || '', !showFeedback);
       if(showFeedback) closeModal();
       return true;
@@ -3840,6 +3924,7 @@ async function syncPlayStorePurchasesOnStartup(showFeedback){
     // A consulta funcionou e não há assinatura ativa: remove um eventual cache local de assinatura cancelada/expirada.
     if(config && config.playSku){
       delete config.playSku;
+      try { delete config.playUntil; } catch(e) { config.playUntil = undefined; }
       try { delete config.playPurchaseToken; } catch(e) { config.playPurchaseToken = undefined; }
       config.plan = getActivePlan();
       try{ localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); }catch(e){}
@@ -3876,7 +3961,22 @@ async function startPlayStoreBillingUpgrade(cycle){
           var resp = await req.show();
           var purchaseToken = (resp && resp.details && resp.details.purchaseToken) ? String(resp.details.purchaseToken) : '';
           await resp.complete('success');
-          await applyPlayStoreProEntitlement(sku, purchaseToken, false);
+          if(purchaseToken){
+            var verifiedPurchase = await verifyPlayPurchaseWithServer(sku, purchaseToken, false);
+            if(verifiedPurchase){
+              if(verifiedPurchase.subscriptionActive){
+                showToast('✅ FisioFlow Premium confirmado pela Google Play!', 'ok');
+              } else if(verifiedPurchase.plan === 'pro'){
+                showToast('✅ Seu plano Premium está ativo.', 'ok');
+              } else {
+                showToast('⚠️ A Google Play não confirmou uma assinatura ativa. Toque em "Restaurar assinatura" em instantes.', 'err');
+              }
+            } else {
+              await applyPlayStoreProEntitlement(sku, purchaseToken, false);
+            }
+          } else {
+            await syncPlayStorePurchasesOnStartup(false);
+          }
           closeModal();
           return;
         }
@@ -4437,6 +4537,16 @@ async function dbGetFilesByPatient(pacienteId, tipo){
       }).sort(function(a,b){ return (b.data || '').localeCompare(a.data || ''); });
       resolve(filtered);
     };
+    req.onerror = function(e){ reject(e.target.error); };
+  });
+}
+
+async function dbGetAllFiles(){
+  var db = await getDb();
+  return new Promise(function(resolve, reject){
+    var tx = db.transaction('files', 'readonly');
+    var req = tx.objectStore('files').getAll();
+    req.onsuccess = function(){ resolve(req.result || []); };
     req.onerror = function(e){ reject(e.target.error); };
   });
 }
@@ -6208,6 +6318,12 @@ async function conectarPrimeiroAcessoAutomatico(){
     var resolvedGas = (remoteCfg.PrecoGasolina && parseValor(remoteCfg.PrecoGasolina) > 0) ? parseValor(remoteCfg.PrecoGasolina) : gasVal;
     var resolvedPlan = (data.plan === 'pro') ? 'pro' : 'free';
     var resolvedPlanUntil = String(data.planUntil || '').trim();
+    var resolvedBasePlan = (typeof data.basePlan === 'string')
+      ? ((data.basePlan === 'pro') ? 'pro' : 'free')
+      : resolvedPlan;
+    var resolvedBasePlanUntil = String(data.basePlanUntil !== undefined ? data.basePlanUntil : resolvedPlanUntil).trim();
+    var resolvedPlaySku = data.playSku ? String(data.playSku) : '';
+    var resolvedPlayUntil = data.playUntil ? String(data.playUntil) : '';
     var resolvedStorageMode = String(data.storageMode || 'user_drive').trim();
     var resolvedUserDriveSheetId = String(data.userDriveSheetId || '').trim();
     var resolvedNeedsMigration = !!data.needsMigration;
@@ -6216,8 +6332,10 @@ async function conectarPrimeiroAcessoAutomatico(){
       usuarioId: resolvedUsuarioId,
       hasPin: !!(data.hasPin || pinVal),
       plan: resolvedPlan,
-      planBase: resolvedPlan,
-      planUntil: resolvedPlanUntil,
+      planBase: resolvedBasePlan,
+      planUntil: resolvedBasePlanUntil,
+      playSku: resolvedPlaySku,
+      playUntil: resolvedPlayUntil,
       storageMode: resolvedStorageMode,
       userDriveSheetId: resolvedUserDriveSheetId,
       needsMigration: resolvedNeedsMigration,
@@ -6270,6 +6388,7 @@ async function conectarPrimeiroAcessoAutomatico(){
     updateGCalBannerUI();
     await loadData();
     switchMainTab(getDefaultTab());
+    maybeRestorePlayEntitlement();
     if(resolvedNeedsMigration){
       showToast('🎉 Bem-vindo(a), Pioneiro(a)! Seu Premium está ativo — toque no banner para migrar seus dados para seu Google Drive.', 'ok');
     } else if(isLoginMode){
@@ -6301,7 +6420,7 @@ var CENTRAL_ACCOUNT_ACTIONS = [
   'register_user', 'update_pin', 'delete_account',
   'request_pin_reset', 'confirm_pin_reset',
   'link_user_drive_sheet', 'export_legacy_data', 'confirm_legacy_migration',
-  'track_access', 'activate_plan_purchase'
+  'track_access', 'activate_plan_purchase', 'verify_play_purchase'
 ];
 var USER_DRIVE_ENTRIES_KEY = 'ff_local_entries_v1';
 var _userDriveAccessToken = '';
@@ -6919,8 +7038,17 @@ async function loadData(opts){
         if(stRes.ok){
           var stData = await stRes.json();
           if(stData && stData.success){
-            config.planBase = (stData.plan === 'pro') ? 'pro' : 'free';
-            config.planUntil = String(stData.planUntil || '').trim();
+            config.planBase = (typeof stData.basePlan === 'string')
+              ? ((stData.basePlan === 'pro') ? 'pro' : 'free')
+              : ((stData.plan === 'pro') ? 'pro' : 'free');
+            config.planUntil = String(stData.basePlanUntil !== undefined ? stData.basePlanUntil : (stData.planUntil || '')).trim();
+            if(stData.playSku){
+              config.playSku = String(stData.playSku);
+              config.playUntil = String(stData.playUntil || '').trim();
+            } else if(stData.playVerifiedAt){
+              try { delete config.playSku; } catch(e) { config.playSku = ''; }
+              try { delete config.playUntil; } catch(e) { config.playUntil = ''; }
+            }
             config.plan = getActivePlan();
             if(stData.userDriveSheetId) config.userDriveSheetId = stData.userDriveSheetId;
             if(stData.spreadsheetUrl) config.spreadsheetUrl = stData.spreadsheetUrl;
@@ -20563,6 +20691,7 @@ async function submitConfirmPinReset(){
     if(typeof updateGCalBannerUI === 'function') updateGCalBannerUI();
     if(typeof switchMainTab === 'function') switchMainTab(getDefaultTab());
     if(typeof loadData === 'function') await loadData();
+    maybeRestorePlayEntitlement();
   }catch(err){
     if(errEl){ errEl.textContent = err.message || 'Erro ao confirmar código de recuperação.'; errEl.classList.remove('hidden'); }
     if(btn){ btn.disabled = false; btn.textContent = '🔐 Redefinir PIN e Recuperar Acesso'; }
@@ -20780,19 +20909,7 @@ function csvCell(v){
   return s;
 }
 
-function exportBackup(fmt){
-  var backupObj = {
-    versao: '2.2',
-    exportadoEm: new Date().toISOString(),
-    aviso: 'Arquivo com dados sensíveis de saúde. Anexos de exames/documentos não estão incluídos.',
-    anexosIncluidos: false,
-    profissional: buildBackupProfile(config),
-    pacientes: patients,
-    atendimentos: entries,
-    evolucoes: evolutions,
-    agendamentos: schedules
-  };
-
+async function exportBackup(fmt){
   if(fmt === 'csv'){
     var csvRows = ['ID;Paciente;Data;Hora;Valor;Status;DataPagamento;Latitude;Longitude'];
     entries.forEach(function(e){
@@ -20808,6 +20925,46 @@ function exportBackup(fmt){
     return;
   }
 
+  // O backup JSON inclui os anexos locais para permitir restauração em outro aparelho.
+  var anexos = [];
+  try {
+    var allFiles = await dbGetAllFiles();
+    anexos = (allFiles || []).filter(function(f){ return f && f.id && f.dataUrl; }).map(function(f){
+      return {
+        id: f.id,
+        pacienteId: f.pacienteId || '',
+        tipo: f.tipo || '',
+        nome: f.nome || '',
+        data: f.data || '',
+        mimeType: f.mimeType || 'application/octet-stream',
+        size: f.size || 0,
+        dataUrl: f.dataUrl
+      };
+    });
+  } catch(eFiles) {}
+  if(anexos.length){
+    var totalBytes = anexos.reduce(function(sum, f){ return sum + (Number(f.size) || 0); }, 0);
+    if(totalBytes > 20 * 1024 * 1024){
+      var mb = (totalBytes / 1024 / 1024).toFixed(1);
+      if(!confirm('O backup incluirá cerca de ' + mb + ' MB em exames/documentos anexados e pode demorar para gerar. Deseja continuar?')) return;
+    }
+  }
+
+  var backupObj = {
+    versao: '2.2',
+    exportadoEm: new Date().toISOString(),
+    aviso: anexos.length
+      ? 'Arquivo com dados sensíveis de saúde, incluindo anexos de exames/documentos.'
+      : 'Arquivo com dados sensíveis de saúde. Nenhum anexo local foi incluído.',
+    anexosIncluidos: anexos.length > 0,
+    anexos: anexos,
+    profissional: buildBackupProfile(config),
+    pacientes: patients,
+    atendimentos: entries,
+    evolucoes: evolutions,
+    agendamentos: schedules
+  };
+
   var blobJson = new Blob([JSON.stringify(backupObj, null, 2)], { type: 'application/json;charset=utf-8;' });
   var aJson = document.createElement('a');
   aJson.href = URL.createObjectURL(blobJson);
@@ -20815,6 +20972,32 @@ function exportBackup(fmt){
   document.body.appendChild(aJson);
   aJson.click();
   setTimeout(function(){ try { URL.revokeObjectURL(aJson.href); aJson.remove(); } catch(e){} }, 1000);
+}
+
+async function restoreBackupAttachments(anexos, existingFileIds){
+  var restored = 0;
+  var patientIds = {};
+  (patients || []).forEach(function(p){ if(p && p.id) patientIds[String(p.id)] = true; });
+  for(var i = 0; i < (anexos || []).length; i++){
+    var f = anexos[i];
+    if(!f || !f.id || !f.dataUrl) continue;
+    if(!patientIds[String(f.pacienteId)]) continue;
+    if(existingFileIds && existingFileIds[String(f.id)]) continue;
+    try {
+      await dbSaveFile({
+        id: String(f.id),
+        pacienteId: String(f.pacienteId),
+        tipo: String(f.tipo || ''),
+        nome: String(f.nome || ''),
+        data: String(f.data || ''),
+        mimeType: String(f.mimeType || 'application/octet-stream'),
+        size: Number(f.size) || 0,
+        dataUrl: String(f.dataUrl)
+      });
+      restored++;
+    } catch(e) {}
+  }
+  return restored;
 }
 
 async function importBackup(ev){
@@ -20831,6 +21014,7 @@ async function importBackup(ev){
       var impAtend = Array.isArray(data.atendimentos) ? data.atendimentos : [];
       var impEvo = Array.isArray(data.evolucoes) ? data.evolucoes : [];
       var impAgend = Array.isArray(data.agendamentos) ? data.agendamentos : [];
+      var impAnexos = Array.isArray(data.anexos) ? data.anexos : [];
 
       // IDs entram em atributos onclick; rejeita caracteres que poderiam quebrar o HTML/JS.
       var safeIdRe = /^[A-Za-z0-9_.:-]+$/;
@@ -20848,11 +21032,13 @@ async function importBackup(ev){
       assertSafeIds(impAtend, 'atendimentos', ['id']);
       assertSafeIds(impEvo, 'evoluções', ['id', 'pacienteId', 'pacienteID']);
       assertSafeIds(impAgend, 'agendamentos', ['id', 'pacienteId', 'pacienteID', 'atendimentoId']);
+      assertSafeIds(impAnexos, 'anexos', ['id', 'pacienteId', 'pacienteID']);
 
       impPac = impPac.filter(function(p){ return p && p.id && p.nome && !isNonPatientRecord(p); });
       impAtend = impAtend.filter(function(a){ return a && a.id; });
       impEvo = impEvo.filter(function(ev){ return ev && ev.id; });
       impAgend = impAgend.filter(function(ag){ return ag && ag.id; });
+      impAnexos = impAnexos.filter(function(f){ return f && f.id && f.dataUrl && String(f.dataUrl).indexOf('data:') === 0; });
 
       function onlyNew(list, existingArray){
         var seen = {};
@@ -20868,17 +21054,23 @@ async function importBackup(ev){
       var newAtend = onlyNew(impAtend, entries);
       var newEvo = onlyNew(impEvo, evolutions);
       var newAgend = onlyNew(impAgend, schedules);
+      var existingFileIds = {};
+      try {
+        var existingLocalFiles = await dbGetAllFiles();
+        (existingLocalFiles || []).forEach(function(f){ if(f && f.id) existingFileIds[String(f.id)] = true; });
+      } catch(eFiles){}
+      var newAnexos = impAnexos.filter(function(f){ return !existingFileIds[String(f.id)]; });
       var isDemo = (scriptUrl() === 'demo');
       var activeNew = newPac.filter(function(p){ return String(p.arquivado || 'Não') !== 'Sim'; }).length;
       if(!isDemo && !isProPlan() && (countActivePatients() + activeNew) > FREE_MAX_ACTIVE_PATIENTS){
         openUpgradeProModal('unlimited_patients');
         throw new Error('Este backup ultrapassa o limite de ' + FREE_MAX_ACTIVE_PATIENTS + ' pacientes ativos do plano Free.');
       }
-      if((newPac.length + newAtend.length + newEvo.length + newAgend.length) === 0){
+      if((newPac.length + newAtend.length + newEvo.length + newAgend.length + newAnexos.length) === 0){
         showToast('Nenhum registro novo encontrado no backup (duplicados ignorados).', 'ok');
         return;
       }
-      if(!confirm('Adicionar ' + newPac.length + ' paciente(s), ' + newAtend.length + ' atendimento(s), ' + newEvo.length + ' evolução(ões) e ' + newAgend.length + ' agendamento(s)?\n\nRegistros com o mesmo ID serão ignorados. Os anexos de exames/documentos não fazem parte do backup.')) return;
+      if(!confirm('Adicionar ' + newPac.length + ' paciente(s), ' + newAtend.length + ' atendimento(s), ' + newEvo.length + ' evolução(ões), ' + newAgend.length + ' agendamento(s) e ' + newAnexos.length + ' anexo(s)?\n\nRegistros com o mesmo ID serão ignorados.')) return;
 
       showToast('Restaurando backup...', 'ok');
       if(isDemo || isUserDriveMode()){
@@ -20918,7 +21110,11 @@ async function importBackup(ev){
         });
         await loadData();
       }
-      showToast('Backup restaurado com sucesso!', 'ok');
+      var restoredAnexos = 0;
+      if(newAnexos.length){
+        restoredAnexos = await restoreBackupAttachments(newAnexos, existingFileIds);
+      }
+      showToast('Backup restaurado com sucesso!' + (restoredAnexos ? ' (' + restoredAnexos + ' anexo(s))' : ''), 'ok');
     }catch(err){
       showError('Falha ao restaurar backup: ' + err.message);
     }
@@ -21189,7 +21385,7 @@ async function init(){
     updateMonthLabel();
     switchMainTab(savedTab);
     await loadData();
-    if(typeof syncPlayStorePurchasesOnStartup === 'function' && isPlayStoreTwaRuntime()) syncPlayStorePurchasesOnStartup(false);
+    maybeRestorePlayEntitlement();
   }
 }
 
@@ -21306,7 +21502,7 @@ function openLgpdModal(){
 
         '<div>' +
           '<h4 style="margin:0 0 4px;font-size:13px;color:var(--primary-deep);">2.1 Rotas, CEP e Serviços de Terceiros</h4>' +
-          '<p style="margin:0;">Ao usar o Assistente de Rotas, endereços de pacientes podem ser enviados ao Google Maps (contas antigas no servidor) ou aos serviços públicos OpenStreetMap/Nominatim e OSRM (contas atuais). Ao buscar um CEP, o CEP consultado é enviado ao ViaCEP. Esses serviços recebem apenas o endereço/CEP necessário para a consulta e não são usados para publicidade. Exames e documentos anexados ficam somente neste aparelho (IndexedDB local) e não são enviados à planilha nem ao backup.</p>' +
+          '<p style="margin:0;">Ao usar o Assistente de Rotas, endereços de pacientes podem ser enviados ao Google Maps (contas antigas no servidor) ou aos serviços públicos OpenStreetMap/Nominatim e OSRM (contas atuais). Ao buscar um CEP, o CEP consultado é enviado ao ViaCEP. Esses serviços recebem apenas o endereço/CEP necessário para a consulta e não são usados para publicidade. Exames e documentos anexados ficam neste aparelho (IndexedDB local) e são incluídos no backup JSON exportado pelo profissional; não são enviados automaticamente à planilha.</p>' +
         '</div>' +
 
         '<div>' +
