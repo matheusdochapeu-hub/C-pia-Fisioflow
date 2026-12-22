@@ -142,14 +142,14 @@ O endpoint `verify_play_purchase` do `Code.gs` consulta a Google Play Developer 
 ### 5.2 Formulário "Segurança de dados" (Data Safety)
 - **O app coleta ou compartilha dados do usuário?** `Sim` (coleta dados básicos de conta do profissional; **não compartilha com anunciantes**). Serviços operacionais usados: Google Drive/Sheets/Calendar e Google Play Billing; Google Maps (contas antigas) ou OpenStreetMap/Nominatim/OSRM (contas atuais) para rotas; ViaCEP para CEP.
 - **Todos os dados são criptografados em trânsito?** `Sim` (HTTPS/TLS).
-- **Os usuários podem solicitar a exclusão dos dados?** `Sim` (exclusão imediata dentro do app em *Configurações > Segurança & LGPD*, mediante confirmação do PIN). A exclusão remove também os anexos locais e, em contas antigas, envia a planilha legada para a Lixeira.
+- **Os usuários podem solicitar a exclusão dos dados?** `Sim` (exclusão imediata dentro do app em *Configurações > Segurança & LGPD*, mediante confirmação do PIN). A exclusão remove os anexos locais; a planilha e a pasta de anexos do Google Drive do usuário são movidas para a Lixeira se a opção for marcada. Em contas antigas, a planilha legada é sempre enviada para a Lixeira.
 - **Tipos de dados coletados:**
   - *Informações pessoais → Nome:* Coletado (finalidade: Funcionalidade do app / Gerenciamento de conta) — Não compartilhado.
   - *Informações pessoais → Endereço de e-mail:* Coletado (finalidade: Funcionalidade do app / Gerenciamento de conta) — Não compartilhado.
   - *Informações pessoais → Número de telefone / Endereço (opcionais):* Coletados localmente/no Drive do próprio usuário (finalidade: Funcionalidade do app — recibos e rotas) — enviados apenas ao serviço de rotas/CEP quando a função é usada.
   - *Localização aproximada/precisa (opcional):* Apenas quando o usuário aciona check-in com localização ou rotas (não é coletada em segundo plano; não compartilhada com anunciantes).
   - *Atividade no app (métricas agregadas anônimas):* Contagem anônima de acessos sem identificação pessoal.
-  - *Exames/documentos anexados:* armazenados no aparelho (IndexedDB local) e incluídos no backup JSON exportado pelo profissional; não são enviados automaticamente à planilha; apagados do aparelho ao excluir o paciente ou a conta.
+  - *Exames/documentos anexados:* armazenados em cache no aparelho (IndexedDB local) e enviados para uma pasta no Google Drive do próprio profissional (escopo `drive.file`) quando conectado; metadados na aba `Anexos` da planilha; incluídos no backup JSON; removidos do Drive ao excluir o arquivo/paciente e a pasta é movida para a Lixeira na exclusão da conta (se a opção for marcada).
 - **Prontuários de pacientes:** nas contas atuais ficam no dispositivo e no Google Drive pessoal do próprio profissional (`drive.file`), sob controle do profissional (Controlador LGPD). Contas da versão beta anterior podem manter planilha legada sob controle do desenvolvedor até a migração assistida; depois da migração, ela é enviada para a Lixeira.
 - **Assinaturas:** processadas exclusivamente pela Google Play; a exclusão da conta não cancela a assinatura — o usuário deve gerenciar em *Play Store > Assinaturas*.
 

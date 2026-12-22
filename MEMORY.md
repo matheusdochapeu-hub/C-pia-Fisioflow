@@ -8,8 +8,8 @@ Este documento registra de forma definitiva a arquitetura, regras de negócio ap
 - **Repositório:** `matheusdochapeu-hub/C-pia-Fisioflow` (Branch: `main`)
 - **PWA & Front-End:** Single Page Application (SPA) em HTML5/Vanilla JavaScript + CSS moderno (alta performance em dispositivos móveis).
 - **Back-End / API:** Google Apps Script (`Code.gs`) integrado ao Google Sheets com arquitetura multi-tenant.
-- **Service Worker:** `fisioflow-v98` (`sw.js`).
-- **Suíte de Testes:** Node.js native test runner (`node --test test/*.test.js`) com 100% de aprovação (183 testes / 46 suítes).
+- **Service Worker:** `fisioflow-v99` (`sw.js`).
+- **Suíte de Testes:** Node.js native test runner (`node --test test/*.test.js`) com 100% de aprovação (186 testes / 46 suítes).
 
 ---
 
@@ -142,7 +142,7 @@ A interface é composta por 5 abas com proporção uniforme de 20%, sem quebra d
 - **Anexos fora do backup:** exames/documentos ficavam apenas no IndexedDB e não entravam no JSON de backup, causando perda na troca de aparelho.
 - **Dados pessoais em arquivos atuais:** e-mails pessoais apareciam em fixtures de teste e guias (`test/helpers.test.js`, `GUIA_LIBERAR_GOOGLE_AGENDA.md`, `MEMORY.md`, `MEMORIA_ATUALIZACOES.md`).
 - **Cache do Service Worker não atualizado:** assets alterados ainda usavam `fisioflow-v97`.
-- **Limitações estruturais restantes:** o limite de 10 pacientes ativos do Free em `user_drive` é client-side (o servidor não tem acesso ao Sheets do usuário) e anexos ainda não sincronizam automaticamente para o Drive; ambos agora são limitações explícitas, não promessas quebradas.
+- **Limitações estruturais restantes:** o limite de 10 pacientes ativos do Free em `user_drive` é client-side (o servidor não tem acesso ao Sheets do usuário); o sync automático de anexos para o Drive foi implementado na seção seguinte.
 
 ### 🛠️ Correções Implementadas
 - **Code.gs:** `_Usuarios` ganhou `PlaySku`, `PlayUntil`, `PlayTokenHash`, `PlayVerifiedAt`; novo helper `getEffectiveUserPlanFromRow_` soma plano-base (Pioneiro/promo) com assinatura Play; novo endpoint `verify_play_purchase` autentica via JWT de service account (`FISIOFLOW_PLAY_SERVICE_ACCOUNT_JSON`), consulta `purchases.subscriptions.get`, reconhece (`:acknowledge`) compras ativas, grava apenas hash SHA-256 do token, limita a 20 verificações/hora e mantém o plano-base intacto. `account_status`, `register_user` (user_drive), `resolveSpreadsheet_`, `getAuthorizedPlanUser_` e limites passaram a usar o plano efetivo.
@@ -163,4 +163,38 @@ A interface é composta por 5 abas com proporção uniforme de 20%, sem quebra d
 - Em TWA aberto por App Link, a detecção é assíncrona; restauração de compra precisa rodar também após login/recuperação de PIN e ser idempotente.
 - GitHub Pages não permite headers HTTP customizados; não documentar HSTS/XFO como ativos nesse host.
 - Backup JSON com anexos pode ficar grande; manter aviso e não colocar binários no CSV.
-- Ainda pendente para implantação: configurar a service account no Apps Script e republicar o `Code.gs`. O limite Free em `user_drive` segue client-side e anexos não têm sync automático no Drive.
+- Ainda pendente para implantação: configurar a service account no Apps Script e republicar o `Code.gs`. O limite Free em `user_drive` segue client-side; o sync de anexos foi implementado na seção seguinte.
+
+---
+
+## [2026-12-21 21:25] - Sync automático de anexos no Google Drive + espelhamento do workspace
+
+### 🔍 Problemas Identificados & Causa Raiz
+- **Anexos só no aparelho:** exames/documentos ficavam apenas no IndexedDB. Embora o backup JSON já os incluísse, não havia sincronização automática; um aparelho novo só via os arquivos após restauração manual do backup.
+- **Planilha sem metadados de anexos:** a planilha do usuário tinha Pacientes/Atendimentos/Evoluções/Agendamentos/Configuração, mas não registrava quais arquivos existiam no Drive.
+- **Exclusão incompleta no Drive:** excluir paciente/arquivo apagava o IndexedDB local, mas não havia remoção da cópia que agora passa a existir no Google Drive; a exclusão da conta também não tratava a pasta de anexos.
+- **Workspace sem sync de conteúdo:** o check `7. IA ↔ Drive` comparava apenas presença/modificação das pastas de topo; `C-pia-Fisioflow` faltava no Drive e não havia ferramenta de upload por arquivo.
+- **Cache do Service Worker:** os assets alterados ainda usavam `fisioflow-v98`.
+
+### 🛠️ Correções Implementadas
+- **Aba `Anexos` na planilha do usuário:** criada em `createUserOwnedSpreadsheet` e adicionada automaticamente a planilhas existentes por `ensureUserDriveAttachmentsSheet` (`ID`, `PacienteID`, `Tipo`, `Nome`, `MimeType`, `DriveFileId`, `Data`, `Size`). O `pullAllDataFromUserDriveSheet` agora lê a aba e o `pushAllDataToUserDriveSheet` a regrava.
+- **Pasta do usuário:** os binários vão para a pasta `FisioFlow — Anexos` no Google Drive do profissional, marcada com `appProperties: { fisioflowRole: 'attachments' }` e escopo `drive.file`. O upload usa multipart até 5 MB e resumable acima disso; o token OAuth nunca é persistido.
+- **Hidratação e leitura sob demanda:** `hydrateAttachmentsFromSheetRows` valida IDs e MIME types, preserva o `dataUrl` local e cria metadados para arquivos de outros aparelhos. `getPatientFileBlob` usa o cache local ou baixa do Drive (`files/{id}?alt=media`), pedindo OAuth se necessário.
+- **Exclusão e LGPD:** excluir arquivo/paciente apaga do IndexedDB e tenta apagar no Drive; falhas vão para uma fila local (`ff_drive_pending_deletions_v1`) processada na próxima sincronização. Excluir a conta com a opção de Lixeira move planilha e pasta de anexos para a Lixeira; sair/excluir também informa que cópias no Drive permanecem.
+- **Limite e UX:** limite de 30 MB por anexo, ID local com sufixo aleatório, indicador `☁️ Google Drive`/`📱 Só neste aparelho` na lista, limpeza do input, mensagens de upload/saída/exclusão e modal de LGPD atualizados.
+- **Backup:** o JSON continua incluindo os anexos locais; o import continua restaurando no IndexedDB. Arquivos só no Drive não são baixados automaticamente para o JSON.
+- **Workspace:** criado `C:\Users\Matheus\Desktop\Matheus\7. IA\.agents\scripts\sync_workspace_drive.py`, que reutiliza o token do `gdrive`, compara MD5 e envia apenas arquivos novos/alterados (sem prune destrutivo). `C-pia-Fisioflow` foi criado no Drive e os repositórios sinalizados pelo check estão sendo alinhados; o baseline será atualizado após a conclusão.
+- **Service Worker:** `CACHE_VERSION` atualizado para `fisioflow-v99`.
+
+### 🧪 Validação
+- `node --test test/*.test.js`: **186 testes / 46 suítes, 0 falhas**.
+- Novos testes: payload da aba `Anexos` (cabeçalho/linha/`DriveFileId`), hidratação que rejeita IDs inseguros e preserva `dataUrl` local, e upload que grava `DriveFileId` e recria a pasta após 404.
+- Testes anteriores (183) mantidos.
+
+### 🧠 Regras & Decisões Aprendidas (Para Próximos Chats)
+- Anexos do profissional ficam no Google Drive do próprio usuário; o desenvolvedor não deve receber binários nem `DriveFileId` no servidor central.
+- A aba `Anexos` é a fonte de metadados entre aparelhos; sempre validar IDs e MIME types antes de renderizar/baixar.
+- Exclusão de anexo precisa cobrir IndexedDB + Drive + linha da planilha; usar a fila de deleções para falhas de rede.
+- Nunca persistir o token OAuth; o cache local de binários pode ser mantido para uso offline.
+- O sync do workspace é one-way (PC → Drive) e exige revisão quando houver edições feitas diretamente no Drive.
+- Ainda pendente: configurar a service account do Play no Apps Script e republicar o `Code.gs`. O limite Free de 10 pacientes em `user_drive` continua client-side. O histórico Git antigo ainda contém e-mails pessoais.

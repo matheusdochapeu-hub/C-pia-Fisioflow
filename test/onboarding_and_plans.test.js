@@ -31,6 +31,25 @@ function extractFn(name, extraScope = {}) {
   return sandbox[name];
 }
 
+function extractAsyncFn(name, extraScope = {}) {
+  const regex = new RegExp(`async\\s+function\\s+${name}\\s*\\([^{]*\\)\\s*\\{`);
+  const match = regex.exec(htmlSource);
+  assert.ok(match, `Função assíncrona ${name} não encontrada em atendimentos.html`);
+  let idx = match.index + match[0].length;
+  let depth = 1;
+  while (idx < htmlSource.length && depth > 0) {
+    const ch = htmlSource[idx];
+    if (ch === '{') depth++;
+    else if (ch === '}') depth--;
+    idx++;
+  }
+  const fnSource = htmlSource.slice(match.index, idx);
+  const sandbox = Object.assign({ console }, extraScope);
+  vm.createContext(sandbox);
+  vm.runInContext(fnSource, sandbox);
+  return sandbox[name];
+}
+
 function createCodeGsSandbox(scriptPropsMap = {}, options = {}) {
   const spreadsheets = new Map();
   const driveFiles = new Map();
@@ -834,6 +853,116 @@ test('Frontend: backup não exporta credenciais, CSV neutraliza fórmulas, JSON 
   assert.ok(privacySource.includes('backup JSON'), 'Política de privacidade deve documentar anexos no backup JSON');
 });
 
+test('Frontend: planilha do Drive inclui aba Anexos e o payload leva os metadados dos arquivos', () => {
+  const buildUserDriveSheetPayload = extractFn('buildUserDriveSheetPayload');
+  const base = { pacientes: [], atendimentos: [], evolucoes: [], agendamentos: [], configuracao: {} };
+  assert.equal(buildUserDriveSheetPayload(base).length, 5, 'Sem a aba Anexos, o payload mantém as 5 abas originais');
+  const ranges = buildUserDriveSheetPayload(Object.assign({}, base, {
+    includeAnexos: true,
+    anexos: [{
+      id: 'f_1', pacienteId: 'p_1', tipo: 'exame', nome: 'laudo.pdf',
+      mimeType: 'application/pdf', driveFileId: 'drv_123',
+      data: '2026-12-21T12:00:00.000Z', size: 1234
+    }]
+  }));
+  assert.equal(ranges.length, 6);
+  const anexos = ranges.find((r) => r.range === 'Anexos!A1');
+  assert.ok(anexos, 'Aba Anexos deve entrar no payload quando habilitada');
+  assert.deepEqual(Array.from(anexos.values[0]), ['ID', 'PacienteID', 'Tipo', 'Nome', 'MimeType', 'DriveFileId', 'Data', 'Size']);
+  assert.equal(anexos.values[1][0], 'f_1');
+  assert.equal(anexos.values[1][5], 'drv_123');
+
+  assert.ok(htmlSource.includes("title: 'Anexos'"), 'Planilha nova deve criar a aba Anexos');
+  assert.ok(htmlSource.includes("rangesToClear.push('Anexos!A:H')"), 'Sincronização deve limpar a aba Anexos antes de regravá-la');
+  assert.ok(htmlSource.includes('async function syncPendingAttachmentsToDrive'));
+  assert.ok(htmlSource.includes('async function ensureUserDriveAttachmentsSheet'));
+  assert.ok(htmlSource.includes('async function trashUserDriveAttachmentsFolder'));
+  assert.ok(htmlSource.includes('USER_DRIVE_PENDING_DELETIONS_KEY'));
+  const privacySource = fs.readFileSync(privacyPath, 'utf8');
+  assert.ok(privacySource.includes('FisioFlow — Anexos'), 'Privacidade deve documentar a pasta de anexos no Google Drive');
+});
+
+test('Frontend: hidratação dos anexos valida IDs e preserva o dataUrl local', async () => {
+  const stored = [{
+    id: 'f_existing', pacienteId: 'p_1', tipo: 'exame', nome: 'old.pdf',
+    mimeType: 'application/pdf', dataUrl: 'data:application/pdf;base64,AAAA',
+    driveFileId: 'drv_old', size: 10
+  }];
+  const hydrate = extractAsyncFn('hydrateAttachmentsFromSheetRows', {
+    dbGetAllFiles: async () => stored.slice(),
+    dbSaveFile: async (file) => {
+      const idx = stored.findIndex((x) => x.id === file.id);
+      if(idx >= 0) stored[idx] = file; else stored.push(file);
+    },
+    safeMimeType_: (m) => {
+      const s = String(m || '').trim();
+      return /^[A-Za-z0-9.+-]+\/[A-Za-z0-9.+-]+$/.test(s) ? s : 'application/octet-stream';
+    }
+  });
+  const count = await hydrate([
+    {
+      ID: 'f_existing', PacienteID: 'p_1', Tipo: 'exame', Nome: 'novo.pdf',
+      MimeType: 'application/pdf', DriveFileId: 'drv_new',
+      Data: '2026-12-21T12:00:00.000Z', Size: '99'
+    },
+    {
+      ID: "x');alert(1);//", PacienteID: 'p_1', Tipo: 'exame', Nome: 'evil',
+      MimeType: 'text/html', DriveFileId: 'drv_bad', Data: '', Size: '1'
+    },
+    {
+      ID: 'f_new', PacienteID: 'p_1', Tipo: 'documento', Nome: 'doc.pdf',
+      MimeType: 'application/pdf', DriveFileId: 'drv_2',
+      Data: '2026-12-22T12:00:00.000Z', Size: '10'
+    }
+  ]);
+  assert.equal(count, 2);
+  assert.equal(stored.length, 2);
+  const existing = stored.find((f) => f.id === 'f_existing');
+  assert.equal(existing.dataUrl, 'data:application/pdf;base64,AAAA', 'Cache local deve ser preservado');
+  assert.equal(existing.driveFileId, 'drv_new');
+  assert.equal(existing.nome, 'novo.pdf');
+  assert.equal(stored.some((f) => String(f.id).includes('alert')), false, 'IDs inseguros da planilha devem ser ignorados');
+});
+
+test('Frontend: upload de anexo grava DriveFileId e recria a pasta se o ID estiver inválido', async () => {
+  let saved = null;
+  let uploadCalls = 0;
+  const folderForces = [];
+  const upload = extractAsyncFn('uploadPatientFileToDrive', {
+    config: { userDriveAttachmentsFolderId: 'folder_old' },
+    dataUrlToBlob: () => ({ type: 'application/pdf', size: 10 }),
+    buildDriveAttachmentFileName: () => 'FisioFlow - Paciente - Exame - laudo.pdf',
+    safeMimeType_: (m) => m || 'application/octet-stream',
+    getOrCreateUserDriveAttachmentsFolder: async (_token, force) => {
+      folderForces.push(!!force);
+      return force ? 'folder_new' : 'folder_old';
+    },
+    uploadFileBlobToDrive: async (_token, _blob, _name, _mime, folderId) => {
+      uploadCalls += 1;
+      assert.equal(folderId, uploadCalls === 1 ? 'folder_old' : 'folder_new');
+      if(uploadCalls === 1){
+        const err = new Error('folder 404');
+        err.status = 404;
+        throw err;
+      }
+      return { id: 'drv_new' };
+    },
+    dbSaveFile: async (f) => { saved = f; }
+  });
+  const file = {
+    id: 'f_1', pacienteId: 'p_1', tipo: 'exame', nome: 'laudo.pdf',
+    dataUrl: 'data:application/pdf;base64,AAAA', mimeType: 'application/pdf'
+  };
+  const result = await upload('token', file);
+  assert.equal(result.driveFileId, 'drv_new');
+  assert.equal(saved.driveFileId, 'drv_new');
+  assert.deepEqual(folderForces, [false, true], 'Primeiro usa o cache; após 404 força a recriação da pasta');
+  assert.equal(uploadCalls, 2);
+  assert.ok(htmlSource.includes("appProperties: { fisioflowRole: 'attachments' }"));
+  assert.ok(htmlSource.includes('uploadType=resumable'));
+  assert.ok(htmlSource.includes('uploadType=multipart'));
+});
+
 test('Frontend: matriz exata Free (10 ativos + recursos liberados) vs Premium (15 itens), Modo Dev e Play Store', () => {
   const patients10 = Array.from({ length: 10 }, (_, idx) => ({ id: String(idx + 1), arquivado: 'Não' }));
   let devOverrideVal = '';
@@ -964,7 +1093,7 @@ test('Frontend: matriz exata Free (10 ativos + recursos liberados) vs Premium (1
   assert.ok(twaGradle.includes('targetSdk 36') && twaGradle.includes('signingConfigs'), 'build.gradle do TWA deve mirar targetSdk 36 e suportar signingConfigs');
   assert.ok(twaGradle.includes("hostName: 'matheusdochapeu-hub.github.io'") && twaGradle.includes("applicationId: 'io.github.matheusdochapeu_hub.fisioflow'"), 'TWA deve apontar diretamente para o GitHub Pages sem dependência de Netlify');
   assert.ok(!htmlSource.includes('class="welcome-choice-arrow"'), 'Cards da tela inicial não devem exibir setas à direita');
-  assert.ok(swSource.includes("fisioflow-v98"), 'sw.js deve estar com CACHE_VERSION atualizado');
+  assert.ok(swSource.includes("fisioflow-v99"), 'sw.js deve estar com CACHE_VERSION atualizado');
   assert.ok(!htmlSource.includes('AKfycbyPVtxIN2llbdL63tSDVKcKOR6MHIkj6Ond_F_t-UYFAPNse63EgrMcnoBtWkVasTSH'), 'atendimentos.html não deve apontar para o Apps Script do FisioFlow original');
   assert.ok(!codeGsSource.includes('15KQib53SsZE-Se-MIfu1SmNSsIVZ8Q1J'), 'Code.gs não deve apontar para a pasta do Drive do FisioFlow original');
 });

@@ -4500,6 +4500,10 @@ function compressPatientPhoto(file, callback){
    ============================================================ */
 var DB_NAME = 'ff_docs_db';
 var DB_VERSION = 1;
+var USER_DRIVE_ATTACHMENTS_FOLDER_NAME = 'FisioFlow — Anexos';
+var USER_DRIVE_PENDING_DELETIONS_KEY = 'ff_drive_pending_deletions_v1';
+var MAX_PATIENT_FILE_BYTES = 30 * 1024 * 1024;
+var _openPatientFilesCtx = null;
 
 function getDb(){
   return new Promise(function(resolve, reject){
@@ -4571,7 +4575,7 @@ async function dbGetFileById(id){
   });
 }
 
-/* Remove todos os exames/documentos anexados (dados sensíveis que ficam apenas neste aparelho). */
+/* Remove todos os exames/documentos anexados (dados sensíveis; também sincronizados com o Drive do usuário quando conectado). */
 async function clearAllPatientFiles(){
   try {
     var db = await getDb();
@@ -6580,7 +6584,8 @@ async function createUserOwnedSpreadsheet(accessToken, title){
       { properties: { title: 'Atendimentos' } },
       { properties: { title: 'Evolucoes' } },
       { properties: { title: 'Agendamentos' } },
-      { properties: { title: 'Configuracao' } }
+      { properties: { title: 'Configuracao' } },
+      { properties: { title: 'Anexos' } }
     ]
   };
   var res = await fetch('https://sheets.googleapis.com/v4/spreadsheets', {
@@ -6661,24 +6666,43 @@ function buildUserDriveSheetPayload(snapshot){
   var cfgRows = [['Chave','Valor']];
   Object.keys(cfgObj).forEach(function(k){ cfgRows.push([k, String(cfgObj[k] === undefined || cfgObj[k] === null ? '' : cfgObj[k])]); });
 
-  return [
+  var dataRanges = [
     { range: 'Pacientes!A1', values: pacRows },
     { range: 'Atendimentos!A1', values: atendRows },
     { range: 'Evolucoes!A1', values: evoRows },
     { range: 'Agendamentos!A1', values: agendRows },
     { range: 'Configuracao!A1', values: cfgRows }
   ];
+  if(snap.includeAnexos === true){
+    var anexoHeaders = ['ID','PacienteID','Tipo','Nome','MimeType','DriveFileId','Data','Size'];
+    var anexoRows = [anexoHeaders].concat((snap.anexos || []).filter(function(f){
+      return f && f.id && f.driveFileId;
+    }).map(function(f){
+      return [f.id, f.pacienteId || '', f.tipo || '', f.nome || '', f.mimeType || '', f.driveFileId, f.data || '', f.size || ''];
+    }));
+    dataRanges.push({ range: 'Anexos!A1', values: anexoRows });
+  }
+  return dataRanges;
 }
 
 async function pushAllDataToUserDriveSheet(accessToken, sheetId, snapshot){
+  var hasAnexos = await ensureUserDriveAttachmentsSheet(accessToken, sheetId);
+  await processPendingDriveDeletions(accessToken);
+  var anexosSync = await syncPendingAttachmentsToDrive(accessToken);
+  var payloadSnapshot = Object.assign({}, snapshot || {}, {
+    anexos: anexosSync.files || [],
+    includeAnexos: hasAnexos
+  });
   var rangesToClear = ['Pacientes!A:AD', 'Atendimentos!A:J', 'Evolucoes!A:L', 'Agendamentos!A:M', 'Configuracao!A:B'];
+  if(hasAnexos) rangesToClear.push('Anexos!A:H');
   var clearRes = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(sheetId) + '/values:batchClear', {
     method: 'POST',
     headers: { 'Authorization': 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
     body: JSON.stringify({ ranges: rangesToClear })
   });
   if(!clearRes.ok) throw new Error('Erro ao preparar sua planilha no Google Drive (HTTP ' + clearRes.status + ').');
-  var dataRanges = buildUserDriveSheetPayload(snapshot);
+  var dataRanges = buildUserDriveSheetPayload(payloadSnapshot);
+  if(!hasAnexos) dataRanges = dataRanges.filter(function(r){ return r.range.indexOf('Anexos!') !== 0; });
   var res = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(sheetId) + '/values:batchUpdate', {
     method: 'POST',
     headers: { 'Authorization': 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
@@ -6705,7 +6729,9 @@ function sheetValuesToObjects(rows){
 }
 
 async function pullAllDataFromUserDriveSheet(accessToken, sheetId){
+  var hasAnexos = await ensureUserDriveAttachmentsSheet(accessToken, sheetId);
   var q = 'ranges=Pacientes!A:AD&ranges=Atendimentos!A:J&ranges=Evolucoes!A:L&ranges=Agendamentos!A:M&ranges=Configuracao!A:B';
+  if(hasAnexos) q += '&ranges=Anexos!A:H';
   var res = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(sheetId) + '/values:batchGet?' + q, {
     method: 'GET',
     headers: { 'Authorization': 'Bearer ' + accessToken }
@@ -6723,8 +6749,325 @@ async function pullAllDataFromUserDriveSheet(accessToken, sheetId){
     atendimentos: sheetValuesToObjects((vrs[1] && vrs[1].values) || []),
     evolucoes: sheetValuesToObjects((vrs[2] && vrs[2].values) || []),
     agendamentos: sheetValuesToObjects((vrs[3] && vrs[3].values) || []),
-    configuracao: cfgObj
+    configuracao: cfgObj,
+    anexos: (hasAnexos && vrs[5] && vrs[5].values) ? sheetValuesToObjects(vrs[5].values) : []
   };
+}
+
+/* ============================================================
+   ANEXOS NO GOOGLE DRIVE DO PROFISSIONAL
+   ============================================================ */
+async function ensureUserDriveAttachmentsSheet(accessToken, sheetId){
+  try {
+    var metaUrl = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(sheetId) + '?fields=sheets.properties.title';
+    var metaRes = await fetch(metaUrl, { method: 'GET', headers: { 'Authorization': 'Bearer ' + accessToken } });
+    if(!metaRes.ok) return false;
+    var meta = await metaRes.json();
+    var exists = ((meta && meta.sheets) || []).some(function(s){
+      return s && s.properties && s.properties.title === 'Anexos';
+    });
+    if(exists) return true;
+    var addRes = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(sheetId) + ':batchUpdate', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requests: [{ addSheet: { properties: { title: 'Anexos' } } }] })
+    });
+    return addRes.ok;
+  } catch(e) {
+    return false;
+  }
+}
+
+async function findUserDriveAttachmentsFolder(accessToken){
+  var q = "appProperties has { key='fisioflowRole' and value='attachments' } and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+  var url = 'https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) + '&fields=files(id,name)&pageSize=10&spaces=drive';
+  var res = await fetch(url, { method: 'GET', headers: { 'Authorization': 'Bearer ' + accessToken } });
+  if(!res.ok) throw new Error('Erro ao localizar a pasta de anexos no Google Drive (HTTP ' + res.status + ').');
+  var data = await res.json();
+  return (data.files && data.files[0] && data.files[0].id) ? String(data.files[0].id) : '';
+}
+
+async function getOrCreateUserDriveAttachmentsFolder(accessToken, forceRefresh){
+  if(!forceRefresh && config && config.userDriveAttachmentsFolderId){
+    return String(config.userDriveAttachmentsFolderId);
+  }
+  if(forceRefresh && config){
+    try { delete config.userDriveAttachmentsFolderId; } catch(e) { config.userDriveAttachmentsFolderId = ''; }
+  }
+  var folderId = await findUserDriveAttachmentsFolder(accessToken);
+  if(!folderId){
+    var res = await fetch('https://www.googleapis.com/drive/v3/files', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: USER_DRIVE_ATTACHMENTS_FOLDER_NAME,
+        mimeType: 'application/vnd.google-apps.folder',
+        appProperties: { fisioflowRole: 'attachments' }
+      })
+    });
+    if(!res.ok) throw new Error('Erro ao criar a pasta de anexos no Google Drive (HTTP ' + res.status + ').');
+    var created = await res.json();
+    folderId = String(created.id || '');
+    if(!folderId) throw new Error('Google Drive não retornou o ID da pasta de anexos.');
+  }
+  if(config){
+    config.userDriveAttachmentsFolderId = folderId;
+    try { localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); } catch(e){}
+  }
+  return folderId;
+}
+
+function dataUrlToBlob(dataUrl){
+  var arr = String(dataUrl || '').split(',');
+  if(arr.length < 2) throw new Error('Conteúdo do arquivo inválido.');
+  var mimeMatch = arr[0].match(/:(.*?);/);
+  var mime = mimeMatch && mimeMatch[1] ? mimeMatch[1] : 'application/octet-stream';
+  var binary = atob(arr[1] || '');
+  var len = binary.length;
+  var bytes = new Uint8Array(len);
+  for(var i = 0; i < len; i++) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+function safeMimeType_(mime){
+  var s = String(mime || '').trim();
+  return /^[A-Za-z0-9.+-]+\/[A-Za-z0-9.+-]+$/.test(s) ? s : 'application/octet-stream';
+}
+
+function buildDriveAttachmentFileName(f){
+  var p = (patients || []).find(function(x){ return x.id === f.pacienteId; });
+  var pName = p ? getPatientDisplayName(p) : String(f.pacienteId || 'Paciente');
+  var tipoLabel = f.tipo === 'exame' ? 'Exame' : 'Documento';
+  var name = ['FisioFlow', pName, tipoLabel, String(f.nome || 'arquivo')].join(' - ');
+  name = name.replace(/[\u0000-\u001f\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim();
+  if(name.length > 200) name = name.substring(0, 200);
+  return name || ('FisioFlow - ' + (f.id || 'arquivo'));
+}
+
+function driveUploadError_(res, label){
+  var err = new Error((label || 'Erro no Google Drive') + ' (HTTP ' + (res && res.status) + ').');
+  if(res) err.status = res.status;
+  return err;
+}
+
+async function uploadFileBlobToDrive(accessToken, blob, fileName, mimeType, folderId){
+  var mime = safeMimeType_(mimeType || blob.type);
+  if(blob.size <= 5 * 1024 * 1024){
+    var boundary = 'fisioflow' + Date.now() + Math.random().toString(36).slice(2);
+    var metadata = { name: fileName, mimeType: mime, parents: [folderId] };
+    var body = new Blob([
+      '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(metadata) + '\r\n',
+      '--' + boundary + '\r\nContent-Type: ' + mime + '\r\n\r\n',
+      blob,
+      '\r\n--' + boundary + '--'
+    ], { type: 'multipart/related; boundary=' + boundary });
+    var res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + accessToken, 'Content-Type': 'multipart/related; boundary=' + boundary },
+      body: body
+    });
+    if(!res.ok) throw driveUploadError_(res, 'Erro ao enviar anexo ao Google Drive');
+    return await res.json();
+  }
+  var initRes = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name', {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + accessToken,
+      'Content-Type': 'application/json; charset=UTF-8',
+      'X-Upload-Content-Type': mime,
+      'X-Upload-Content-Length': String(blob.size)
+    },
+    body: JSON.stringify({ name: fileName, mimeType: mime, parents: [folderId] })
+  });
+  if(!initRes.ok) throw driveUploadError_(initRes, 'Erro ao iniciar upload do anexo');
+  var location = initRes.headers.get('Location');
+  if(!location) throw new Error('Google Drive não retornou a URL de upload do anexo.');
+  var putRes = await fetch(location, {
+    method: 'PUT',
+    headers: { 'Authorization': 'Bearer ' + accessToken, 'Content-Type': mime },
+    body: blob
+  });
+  if(!putRes.ok) throw driveUploadError_(putRes, 'Erro ao concluir upload do anexo');
+  return await putRes.json();
+}
+
+async function uploadPatientFileToDrive(accessToken, fileObj){
+  if(!fileObj || !fileObj.dataUrl || fileObj.driveFileId) return fileObj;
+  var blob = dataUrlToBlob(fileObj.dataUrl);
+  var folderId = await getOrCreateUserDriveAttachmentsFolder(accessToken);
+  var fileName = buildDriveAttachmentFileName(fileObj);
+  var mime = safeMimeType_(fileObj.mimeType || blob.type);
+  var uploaded;
+  try {
+    uploaded = await uploadFileBlobToDrive(accessToken, blob, fileName, mime, folderId);
+  } catch(err) {
+    if(err && err.status === 404 && config && config.userDriveAttachmentsFolderId === folderId){
+      uploaded = await uploadFileBlobToDrive(accessToken, blob, fileName, mime, await getOrCreateUserDriveAttachmentsFolder(accessToken, true));
+    } else {
+      throw err;
+    }
+  }
+  if(!uploaded || !uploaded.id) throw new Error('Google Drive não retornou o ID do anexo.');
+  fileObj.driveFileId = String(uploaded.id);
+  fileObj.driveUploadedAt = new Date().toISOString();
+  await dbSaveFile(fileObj);
+  return fileObj;
+}
+
+async function syncPendingAttachmentsToDrive(accessToken){
+  var files = [];
+  try { files = await dbGetAllFiles(); } catch(e) { return { files: [], errors: [e.message || String(e)] }; }
+  var pending = (files || []).filter(function(f){ return f && f.dataUrl && !f.driveFileId; }).length;
+  if(pending > 0) showToast('☁️ Enviando ' + pending + ' anexo(s) ao seu Google Drive...', 'ok');
+  var errors = [];
+  for(var i = 0; i < files.length; i++){
+    var f = files[i];
+    if(!f || f.driveFileId || !f.dataUrl) continue;
+    try {
+      await uploadPatientFileToDrive(accessToken, f);
+    } catch(err) {
+      errors.push((f.nome || f.id) + ': ' + (err && err.message ? err.message : 'falha'));
+      console.warn('Falha ao enviar anexo ao Google Drive:', f.id, err);
+    }
+  }
+  if(errors.length){
+    showToast('⚠️ ' + errors.length + ' anexo(s) não foi(ram) enviado(s) ao Google Drive. Eles continuam locais; toque em Sincronizar para tentar novamente.', 'err');
+  }
+  return { files: files, errors: errors };
+}
+
+async function hydrateAttachmentsFromSheetRows(rows){
+  if(!Array.isArray(rows) || rows.length === 0) return 0;
+  var safeIdRe = /^[A-Za-z0-9_.:-]+$/;
+  var safeDriveRe = /^[A-Za-z0-9_-]+$/;
+  var existing = {};
+  try {
+    var localFiles = await dbGetAllFiles();
+    (localFiles || []).forEach(function(f){ if(f && f.id) existing[String(f.id)] = f; });
+  } catch(e){}
+  var count = 0;
+  for(var i = 0; i < rows.length; i++){
+    var row = rows[i] || {};
+    var id = String(row.ID || '').trim();
+    var pacienteId = String(row.PacienteID || row.PacienteId || '').trim();
+    var driveFileId = String(row.DriveFileId || '').trim();
+    if(!id || !pacienteId || !driveFileId) continue;
+    if(!safeIdRe.test(id) || !safeIdRe.test(pacienteId) || !safeDriveRe.test(driveFileId)) continue;
+    var tipo = String(row.Tipo || '').trim().toLowerCase();
+    if(tipo !== 'exame' && tipo !== 'documento') tipo = 'documento';
+    var current = existing[id] || {};
+    var merged = {
+      id: id,
+      pacienteId: pacienteId,
+      tipo: tipo,
+      nome: String(row.Nome || current.nome || 'arquivo'),
+      data: String(row.Data || current.data || ''),
+      mimeType: safeMimeType_(row.MimeType || current.mimeType),
+      size: Number(row.Size) || Number(current.size) || 0,
+      driveFileId: driveFileId,
+      driveUploadedAt: current.driveUploadedAt || ''
+    };
+    if(current.dataUrl) merged.dataUrl = current.dataUrl;
+    await dbSaveFile(merged);
+    existing[id] = merged;
+    count++;
+  }
+  return count;
+}
+
+function getPendingDriveDeletions(){
+  try {
+    var arr = JSON.parse(localStorage.getItem(USER_DRIVE_PENDING_DELETIONS_KEY) || '[]');
+    return Array.isArray(arr) ? arr.filter(function(x){ return x && typeof x === 'string'; }) : [];
+  } catch(e) { return []; }
+}
+
+function savePendingDriveDeletions(list){
+  try { localStorage.setItem(USER_DRIVE_PENDING_DELETIONS_KEY, JSON.stringify(list || [])); } catch(e){}
+}
+
+function queueDriveFileDeletion(fileId){
+  fileId = String(fileId || '').trim();
+  if(!fileId) return;
+  var list = getPendingDriveDeletions();
+  if(list.indexOf(fileId) === -1){ list.push(fileId); savePendingDriveDeletions(list); }
+}
+
+async function deleteDriveFileNow(accessToken, fileId){
+  var res = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(fileId), {
+    method: 'DELETE',
+    headers: { 'Authorization': 'Bearer ' + accessToken }
+  });
+  if(res.status === 404) return true;
+  if(!res.ok) throw driveUploadError_(res, 'Erro ao excluir anexo do Google Drive');
+  return true;
+}
+
+async function processPendingDriveDeletions(accessToken){
+  var list = getPendingDriveDeletions();
+  if(!list.length) return 0;
+  var remaining = [];
+  for(var i = 0; i < list.length; i++){
+    try { await deleteDriveFileNow(accessToken, list[i]); }
+    catch(e) { remaining.push(list[i]); }
+  }
+  savePendingDriveDeletions(remaining);
+  return list.length - remaining.length;
+}
+
+async function deleteUserDriveAttachmentFile(fileId){
+  if(!fileId) return;
+  if(_userDriveAccessToken && Date.now() < (_userDriveTokenExpiryMs - 60000)){
+    try {
+      await deleteDriveFileNow(_userDriveAccessToken, fileId);
+      return;
+    } catch(e) {}
+  }
+  queueDriveFileDeletion(fileId);
+}
+
+async function trashUserDriveAttachmentsFolder(accessToken){
+  var folderId = config && config.userDriveAttachmentsFolderId;
+  if(!folderId){
+    try { folderId = await findUserDriveAttachmentsFolder(accessToken); } catch(e) { return false; }
+  }
+  if(!folderId) return false;
+  var res = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(folderId), {
+    method: 'PATCH',
+    headers: { 'Authorization': 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ trashed: true })
+  });
+  if(!res.ok) throw driveUploadError_(res, 'Erro ao mover a pasta de anexos para a Lixeira');
+  return true;
+}
+
+async function maybeSyncPendingAttachments(){
+  if(!isUserDriveMode() || !config || !config.userDriveSheetId) return;
+  if(!_userDriveAccessToken || Date.now() >= (_userDriveTokenExpiryMs - 60000)) return;
+  try {
+    var files = await dbGetAllFiles();
+    var hasPending = (files || []).some(function(f){ return f && f.dataUrl && !f.driveFileId; });
+    if(hasPending || getPendingDriveDeletions().length > 0) scheduleUserDriveSync();
+  } catch(e){}
+}
+
+async function getPatientFileBlob(f){
+  if(!f) throw new Error('Arquivo não encontrado.');
+  if(f.dataUrl) return dataUrlToBlob(f.dataUrl);
+  if(f.driveFileId){
+    var token = _userDriveAccessToken;
+    if(!token || Date.now() >= (_userDriveTokenExpiryMs - 60000)){
+      token = await requestUserDriveAccessToken(config && config.calendarId || '');
+    }
+    var res = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.driveFileId) + '?alt=media', {
+      method: 'GET',
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    if(!res.ok) throw new Error('Não foi possível baixar o anexo do Google Drive (HTTP ' + res.status + ').');
+    var blob = await res.blob();
+    return f.mimeType ? new Blob([blob], { type: safeMimeType_(f.mimeType) }) : blob;
+  }
+  throw new Error('Arquivo não encontrado.');
 }
 
 function scheduleUserDriveSync(){
@@ -6745,6 +7088,11 @@ function scheduleUserDriveSync(){
       }
       _userDriveSyncErrorNotified = false;
       updateUserDriveBannerUI();
+      try {
+        if(typeof document !== 'undefined' && document.getElementById('patientFilesList') && _openPatientFilesCtx){
+          renderPatientFilesList(_openPatientFilesCtx.patientId, _openPatientFilesCtx.tipo);
+        }
+      } catch(eRefreshFiles){}
     }).catch(function(err){
       console.warn('Aviso ao sincronizar com Google Drive pessoal:', err);
       if(!_userDriveSyncErrorNotified){
@@ -6784,6 +7132,7 @@ async function connectAndSyncUserDrive(){
       showToast('✅ Planilha privada criada no SEU Google Drive e sincronizada!', 'ok');
     } else {
       var remoteData = await pullAllDataFromUserDriveSheet(token, config.userDriveSheetId);
+      await hydrateAttachmentsFromSheetRows(remoteData.anexos || []);
       var hasRemote = (remoteData.pacientes.length + remoteData.atendimentos.length + remoteData.evolucoes.length + remoteData.agendamentos.length) > 0;
       var hasLocal = (patients.length + entries.length + evolutions.length + schedules.length) > 0;
       if(hasRemote && hasLocal && isUserDriveDirty()){
@@ -7060,6 +7409,7 @@ async function loadData(opts){
       if(config.userDriveSheetId && _userDriveAccessToken && Date.now() < _userDriveTokenExpiryMs){
         var udData = await pullAllDataFromUserDriveSheet(_userDriveAccessToken, config.userDriveSheetId);
         applyLoadedDatasetFromObjects(udData);
+        await hydrateAttachmentsFromSheetRows(udData.anexos || []);
       } else {
         hydrateClinicalFromLocalCaches();
         try {
@@ -7074,6 +7424,7 @@ async function loadData(opts){
       }
       if(typeof updatePlanUI === 'function') updatePlanUI();
       if(typeof updateUserDriveBannerUI === 'function') updateUserDriveBannerUI();
+      try { await maybeSyncPendingAttachments(); } catch(eAttSync) {}
       if(!silent) document.getElementById('loadingState').classList.add('hidden');
       return;
     }
@@ -8528,7 +8879,7 @@ async function deletePatient(id){
   }
 
   var dispName = getPatientDisplayName(p);
-  if(!confirm('⚠️ EXCLUSÃO DEFINITIVA\n\nTem certeza que deseja excluir DEFINITIVAMENTE o paciente arquivado "' + dispName + '"?\n\nEsta ação removerá o cadastro, suas evoluções e os exames/documentos anexados e não poderá ser desfeita.')) return;
+  if(!confirm('⚠️ EXCLUSÃO DEFINITIVA\n\nTem certeza que deseja excluir DEFINITIVAMENTE o paciente arquivado "' + dispName + '"?\n\nEsta ação removerá o cadastro, suas evoluções e os exames/documentos anexados (no aparelho e, quando sincronizados, no Google Drive) e não poderá ser desfeita.')) return;
 
   var idx = patients.findIndex(function(x){ return x.id === id; });
   var removed = patients[idx];
@@ -8568,13 +8919,16 @@ async function deletePatient(id){
     showError('Não foi possível excluir o paciente na planilha.');
     return;
   }
-  // Exclusão definitiva também apaga os anexos locais do paciente (LGPD).
+  // Exclusão definitiva também apaga os anexos do paciente no aparelho e no Google Drive (LGPD).
   try {
     var attachedFiles = await dbGetFilesByPatient(id);
     for(var fi = 0; fi < attachedFiles.length; fi++){
-      await dbDeleteFile(attachedFiles[fi].id);
+      var af = attachedFiles[fi];
+      await dbDeleteFile(af.id);
+      if(af.driveFileId) await deleteUserDriveAttachmentFile(af.driveFileId);
     }
   } catch(eFiles){}
+  scheduleUserDriveSync();
 }
 
 /* ============================================================
@@ -8583,12 +8937,13 @@ async function deletePatient(id){
 async function openPatientFilesModal(patientId, tipo){
   var p = patients.find(function(x){ return x.id === patientId; });
   if(!p) return;
+  _openPatientFilesCtx = { patientId: patientId, tipo: tipo };
 
   var isExame = tipo === 'exame';
   var title = isExame ? 'Exames · ' : 'Documentos · ';
   var desc = isExame
-    ? 'Suba laudos, fotos de exames ou PDFs do paciente. Ficam salvos no seu aparelho.'
-    : 'Guarde documentos pessoais, termos, contratos assinados e receitas.';
+    ? 'Suba laudos, fotos de exames ou PDFs do paciente (até 30 MB por arquivo). Ficam salvos no aparelho e são enviados ao seu Google Drive quando conectado.'
+    : 'Guarde documentos pessoais, termos, contratos assinados e receitas (até 30 MB por arquivo). Também são enviados ao seu Google Drive quando conectado.';
 
   var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
     '<div class="modal">' +
@@ -8635,12 +8990,13 @@ async function renderPatientFilesList(patientId, tipo){
       var isPdf = f.mimeType && f.mimeType.indexOf('pdf') > -1;
       var icon = isPdf ? '&#128196;' : '&#128444;';
       var dtFormatted = formatDateBR(f.data) + ' às ' + (f.data ? f.data.substring(11, 16) : '');
+      var syncTag = f.driveFileId ? ' · ☁️ Google Drive' : ' · 📱 Só neste aparelho';
 
       return '<div class="file-item">' +
         '<span class="file-icon">'+icon+'</span>' +
         '<div class="file-info">' +
           '<div class="file-name">'+escapeHtml(f.nome)+'</div>' +
-          '<div class="file-meta">'+dtFormatted+' · '+formatFileSize(f.size)+'</div>' +
+          '<div class="file-meta">'+escapeHtml(dtFormatted)+' · '+escapeHtml(formatFileSize(f.size))+syncTag+'</div>' +
         '</div>' +
         '<div class="file-actions">' +
           '<button onclick="openPatientFile(\''+f.id+'\')" title="Visualizar / Abrir">&#128065; Abrir</button>' +
@@ -8650,21 +9006,28 @@ async function renderPatientFilesList(patientId, tipo){
       '</div>';
     }).join('');
   }catch(err){
-    container.innerHTML = '<p class="empty-mini" style="color:var(--danger);">Erro ao ler arquivos locais: ' + escapeHtml(err.message) + '</p>';
+    container.innerHTML = '<p class="empty-mini" style="color:var(--danger);">Erro ao carregar arquivos: ' + escapeHtml(err.message) + '</p>';
   }
 }
 
 async function handlePatientFileUpload(event, patientId, tipo){
   var file = event.target.files && event.target.files[0];
   if(!file) return;
+  try { event.target.value = ''; } catch(e){}
+
+  if(file.size > MAX_PATIENT_FILE_BYTES){
+    showToast('Arquivo muito grande. O limite é 30 MB por exame/documento.', 'err');
+    return;
+  }
 
   showToast('Salvando ' + (tipo==='exame'?'exame':'documento') + '...', 'ok');
 
   var reader = new FileReader();
+  reader.onerror = function(){ showToast('Não foi possível ler o arquivo selecionado.', 'err'); };
   reader.onload = async function(e){
     var base64 = e.target.result;
     var fileObj = {
-      id: 'f_' + Date.now(),
+      id: 'f_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
       pacienteId: patientId,
       tipo: tipo,
       nome: file.name || ((tipo==='exame'?'Exame_':'Doc_') + isoDate(new Date())),
@@ -8676,8 +9039,14 @@ async function handlePatientFileUpload(event, patientId, tipo){
 
     try{
       await dbSaveFile(fileObj);
-      showToast((tipo==='exame'?'Exame':'Documento') + ' salvo com sucesso!', 'ok');
+      var willSync = isUserDriveMode() && config && config.userDriveSheetId && _userDriveAccessToken && Date.now() < _userDriveTokenExpiryMs;
+      var msg = (tipo==='exame'?'Exame':'Documento') + ' salvo!';
+      if(isUserDriveMode()){
+        msg += willSync ? ' Sincronizando com seu Google Drive...' : ' Salvo neste aparelho. Conecte o Google Drive para sincronizar.';
+      }
+      showToast(msg, 'ok');
       await renderPatientFilesList(patientId, tipo);
+      scheduleUserDriveSync();
     }catch(err){
       showError('Erro ao gravar arquivo no banco local: ' + err.message);
     }
@@ -8688,18 +9057,11 @@ async function handlePatientFileUpload(event, patientId, tipo){
 async function openPatientFile(fileId){
   try{
     var f = await dbGetFileById(fileId);
-    if(!f || !f.dataUrl){ alert('Arquivo não encontrado.'); return; }
-    var arr = f.dataUrl.split(',');
-    var mime = arr[0].match(/:(.*?);/)[1];
-    var bstr = atob(arr[1]);
-    var n = bstr.length;
-    var u8arr = new Uint8Array(n);
-    while(n--){
-      u8arr[n] = bstr.charCodeAt(n);
-    }
-    var blob = new Blob([u8arr], {type: mime});
+    if(!f){ alert('Arquivo não encontrado.'); return; }
+    var blob = await getPatientFileBlob(f);
     var blobUrl = URL.createObjectURL(blob);
     window.open(blobUrl, '_blank');
+    setTimeout(function(){ try { URL.revokeObjectURL(blobUrl); } catch(e){} }, 60000);
   }catch(err){
     alert('Erro ao abrir arquivo: ' + err.message);
   }
@@ -8708,22 +9070,14 @@ async function openPatientFile(fileId){
 async function downloadPatientFile(fileId){
   try{
     var f = await dbGetFileById(fileId);
-    if(!f || !f.dataUrl){ alert('Arquivo não encontrado.'); return; }
+    if(!f){ alert('Arquivo não encontrado.'); return; }
 
-    var arr = f.dataUrl.split(',');
-    var mime = arr[0].match(/:(.*?);/)[1];
-    var bstr = atob(arr[1]);
-    var n = bstr.length;
-    var u8arr = new Uint8Array(n);
-    while(n--){
-      u8arr[n] = bstr.charCodeAt(n);
-    }
-    var blob = new Blob([u8arr], {type: mime});
+    var blob = await getPatientFileBlob(f);
     var blobUrl = URL.createObjectURL(blob);
 
     var a = document.createElement('a');
     a.href = blobUrl;
-    a.download = f.nome || 'arquivo';
+    a.download = String(f.nome || 'arquivo').replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim() || 'arquivo';
     document.body.appendChild(a);
     a.click();
     setTimeout(function(){
@@ -8737,10 +9091,15 @@ async function downloadPatientFile(fileId){
 }
 
 async function removePatientFile(fileId, patientId, tipo){
-  if(!confirm('Excluir este arquivo?')) return;
   try{
+    var f = await dbGetFileById(fileId);
+    if(!f){ showError('Arquivo não encontrado.'); return; }
+    var msg = f.driveFileId ? 'Excluir este arquivo do aparelho e do Google Drive?' : 'Excluir este arquivo?';
+    if(!confirm(msg)) return;
     await dbDeleteFile(fileId);
+    if(f.driveFileId) await deleteUserDriveAttachmentFile(f.driveFileId);
     showToast('Arquivo excluído.', 'ok');
+    scheduleUserDriveSync();
     await renderPatientFilesList(patientId, tipo);
   }catch(err){
     showError('Erro ao excluir arquivo: ' + err.message);
@@ -21502,7 +21861,12 @@ function openLgpdModal(){
 
         '<div>' +
           '<h4 style="margin:0 0 4px;font-size:13px;color:var(--primary-deep);">2.1 Rotas, CEP e Serviços de Terceiros</h4>' +
-          '<p style="margin:0;">Ao usar o Assistente de Rotas, endereços de pacientes podem ser enviados ao Google Maps (contas antigas no servidor) ou aos serviços públicos OpenStreetMap/Nominatim e OSRM (contas atuais). Ao buscar um CEP, o CEP consultado é enviado ao ViaCEP. Esses serviços recebem apenas o endereço/CEP necessário para a consulta e não são usados para publicidade. Exames e documentos anexados ficam neste aparelho (IndexedDB local) e são incluídos no backup JSON exportado pelo profissional; não são enviados automaticamente à planilha.</p>' +
+          '<p style="margin:0;">Ao usar o Assistente de Rotas, endereços de pacientes podem ser enviados ao Google Maps (contas antigas no servidor) ou aos serviços públicos OpenStreetMap/Nominatim e OSRM (contas atuais). Ao buscar um CEP, o CEP consultado é enviado ao ViaCEP. Esses serviços recebem apenas o endereço/CEP necessário para a consulta e não são usados para publicidade.</p>' +
+        '</div>' +
+
+        '<div>' +
+          '<h4 style="margin:0 0 4px;font-size:13px;color:var(--primary-deep);">2.2 Exames e Documentos Anexados</h4>' +
+          '<p style="margin:0;">Exames e documentos anexados ficam em cache neste aparelho (IndexedDB local) e são enviados automaticamente para uma pasta no seu Google Drive (escopo <code>drive.file</code>) quando a conta Google está conectada; os metadados ficam na aba <code>Anexos</code> da sua planilha. O backup JSON exportado pelo profissional pode incluir esses arquivos. Ao excluir um paciente ou arquivo, a cópia do Google Drive é removida na sincronização seguinte; ao excluir a conta com a opção de Lixeira, a pasta de anexos também é movida para a Lixeira.</p>' +
         '</div>' +
 
         '<div>' +
@@ -21580,11 +21944,14 @@ function hashDevKeySync(val){
 }
 
 async function logoutAndWipeLocalDevice(){
-  var hasCloudCopy = !!(config && (config.userDriveSheetId || (!isUserDriveMode() && scriptUrl() !== 'demo')));
+  var hasCloudCopy = !!(config && (config.userDriveSheetId || config.userDriveAttachmentsFolderId || (!isUserDriveMode() && scriptUrl() !== 'demo')));
   var msg = hasCloudCopy
-    ? 'Sair e limpar os dados locais deste aparelho? Exames/documentos anexados e alterações ainda não sincronizadas serão perdidos definitivamente. Sua planilha na nuvem permanece intacta; os anexos ficam apenas neste aparelho.'
+    ? 'Sair e limpar os dados locais deste aparelho? Alterações e anexos ainda não sincronizados serão perdidos. Sua planilha e os anexos já enviados ao seu Google Drive permanecem intactos.'
     : 'Você ainda não conectou uma planilha na nuvem. Sair agora apagará PERMANENTEMENTE todos os dados e anexos deste aparelho. Deseja continuar?';
   if(!confirm(msg)) return;
+  if(_userDriveAccessToken && Date.now() < (_userDriveTokenExpiryMs - 60000)){
+    try { await processPendingDriveDeletions(_userDriveAccessToken); } catch(e){}
+  }
   await wipeLocalAppData(false);
   location.reload();
 }
@@ -21598,15 +21965,15 @@ function openDeleteAccountModal(){
       '<div class="grabber"></div>' +
       '<h3 style="margin:0 0 8px;color:#991b1b;">🗑️ Excluir Conta &amp; Desvincular (LGPD)</h3>' +
       '<p style="font-size:12.5px;color:var(--ink-soft);line-height:1.5;margin:0 0 12px;">' +
-        'Esta ação remove o vínculo da sua conta deste aplicativo e limpa todos os dados armazenados neste aparelho, incluindo exames/documentos anexados.' +
+        'Esta ação remove o vínculo da sua conta deste aplicativo e limpa todos os dados armazenados neste aparelho, incluindo os exames/documentos anexados localmente. Os anexos já enviados ao seu Google Drive permanecem na sua conta Google, a menos que você marque a opção abaixo.' +
       '</p>' +
       (hasPlaySub ? '<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:9px 11px;font-size:11.5px;color:#92400e;line-height:1.45;margin-bottom:12px;">⚠️ A exclusão da conta <strong>não cancela automaticamente</strong> sua assinatura Google Play. Para parar a cobrança, cancele em <strong>Play Store &gt; Assinaturas</strong>.</div>' : '') +
-      ((!isDemo && isUserDriveMode()) ? '<div style="font-size:11.5px;color:var(--ink-soft);line-height:1.45;margin-bottom:10px;">Sua planilha fica na sua conta Google. Se marcar a opção abaixo, pediremos autorização para movê-la para a Lixeira.</div>' : '') +
+      ((!isDemo && isUserDriveMode()) ? '<div style="font-size:11.5px;color:var(--ink-soft);line-height:1.45;margin-bottom:10px;">Sua planilha e a pasta de anexos ficam na sua conta Google. Se marcar a opção abaixo, pediremos autorização para movê-las para a Lixeira.</div>' : '') +
       (isDemo ? '' : (
         (isUserDriveMode()
           ? '<label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;color:var(--ink);margin-bottom:12px;cursor:pointer;">' +
               '<input type="checkbox" id="delTrashSheetCheck" style="width:16px;height:16px;margin-top:2px;">' +
-              '<span>Também mover minha planilha do Google Drive para a Lixeira</span>' +
+              '<span>Também mover minha planilha e a pasta de anexos do Google Drive para a Lixeira</span>' +
             '</label>'
           : '<div style="background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:11.5px;color:var(--ink-soft);line-height:1.45;margin-bottom:12px;">Sua planilha antiga será enviada para a Lixeira e o vínculo será removido.</div>') +
         (hasPin ? (
@@ -21642,12 +22009,12 @@ async function confirmDeleteAccount(){
     if(btn){ btn.disabled = true; btn.textContent = 'Excluindo...'; }
     // Para planilha do próprio usuário (drive.file), a Lixeira é acionada no Google Drive com OAuth do usuário.
     var driveTrashToken = '';
-    if(trashSheet && isUserDriveMode() && config && config.userDriveSheetId){
+    if(trashSheet && isUserDriveMode() && config){
       try {
         driveTrashToken = await requestUserDriveAccessToken(config.calendarId || '');
       } catch(e) {
         if(btn){ btn.disabled = false; btn.textContent = 'Confirmar Exclusão'; }
-        if(errEl){ errEl.textContent = 'Não foi possível acessar seu Google Drive para mover a planilha para a Lixeira. Desmarque a opção ou tente novamente.'; errEl.classList.remove('hidden'); }
+        if(errEl){ errEl.textContent = 'Não foi possível acessar seu Google Drive para mover a planilha/pasta de anexos para a Lixeira. Desmarque a opção ou tente novamente.'; errEl.classList.remove('hidden'); }
         return;
       }
     }
@@ -21663,16 +22030,23 @@ async function confirmDeleteAccount(){
       if(errEl){ errEl.textContent = e.message || 'Não foi possível excluir a conta no servidor.'; errEl.classList.remove('hidden'); }
       return;
     }
-    if(driveTrashToken && config && config.userDriveSheetId){
+    if(driveTrashToken && config){
+      if(config.userDriveSheetId){
+        try {
+          var trashRes = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(config.userDriveSheetId), {
+            method: 'PATCH',
+            headers: { 'Authorization': 'Bearer ' + driveTrashToken, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ trashed: true })
+          });
+          if(!trashRes.ok) throw new Error('HTTP ' + trashRes.status);
+        } catch(e) {
+          alert('Sua conta foi excluída, mas não foi possível mover a planilha para a Lixeira automaticamente. Exclua-a manualmente no Google Drive.');
+        }
+      }
       try {
-        var trashRes = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(config.userDriveSheetId), {
-          method: 'PATCH',
-          headers: { 'Authorization': 'Bearer ' + driveTrashToken, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ trashed: true })
-        });
-        if(!trashRes.ok) throw new Error('HTTP ' + trashRes.status);
+        await trashUserDriveAttachmentsFolder(driveTrashToken);
       } catch(e) {
-        alert('Sua conta foi excluída, mas não foi possível mover a planilha para a Lixeira automaticamente. Exclua-a manualmente no Google Drive.');
+        alert('Sua conta foi excluída, mas não foi possível mover a pasta de anexos para a Lixeira automaticamente. Exclua-a manualmente no Google Drive.');
       }
     }
   }

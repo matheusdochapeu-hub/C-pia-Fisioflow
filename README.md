@@ -163,14 +163,14 @@ O FisioFlow foi desenhado sob o princípio de **Privacy by Design** e em estrita
 ### 2. 📁 Armazenamento Descentralizado no Google Drive do Usuário
 - Nas contas atuais, cada profissional possui sua **própria planilha isolada no Google Sheets** (`FisioFlow — [Nome]`), criada com autorização `drive.file` diretamente na conta Google dele.
 - O servidor central mantém apenas metadados de conta e métricas agregadas, não fichas médicas ou dados financeiros de pacientes das contas atuais.
-- Exames/documentos anexados ficam no aparelho (IndexedDB local) e podem ser incluídos no backup JSON exportado pelo profissional; não são enviados automaticamente à planilha.
+- Exames/documentos anexados ficam em cache no aparelho (IndexedDB local) e são enviados automaticamente para uma pasta `FisioFlow — Anexos` no Google Drive do próprio profissional (escopo `drive.file`); os metadados ficam na aba `Anexos` da planilha. Também podem ser incluídos no backup JSON exportado pelo profissional.
 
 ### 3. ⚙️ Sincronização da Aba `Configuracao` na Planilha
 - Todas as preferências inseridas na aba de **Configurações** (Nome Profissional, Registro CREFITO, Contato, Endereço Base / Consultório, Consumo do Veículo Km/L e Preço da Gasolina) são gravadas automaticamente na aba `Configuracao` da planilha privada do usuário, garantindo portabilidade e sincronização entre múltiplos dispositivos.
 
 ### 4. ⚖️ Direitos do Titular (Artigos 17 e 18 da LGPD)
 - **Portabilidade**: o `.json` guarda cadastros, evoluções, agendamentos e os anexos locais de exames/documentos; o `.csv` exporta os lançamentos financeiros sem anexos.
-- **Direito de Revogação e Exclusão**: a conta pode ser excluída em Configurações, com confirmação do PIN. Isso remove o vínculo, os dados locais e os anexos; a planilha do Drive pessoal só é movida para a Lixeira se o usuário marcar a opção. A exclusão não cancela automaticamente assinaturas do Google Play.
+- **Direito de Revogação e Exclusão**: a conta pode ser excluída em Configurações, com confirmação do PIN. Isso remove o vínculo, os dados locais e os anexos locais; a planilha e a pasta de anexos do Drive pessoal só são movidas para a Lixeira se o usuário marcar a opção. A exclusão não cancela automaticamente assinaturas do Google Play.
 - **Detalhes completos:** [`privacidade.html`](privacidade.html).
 
 ---
