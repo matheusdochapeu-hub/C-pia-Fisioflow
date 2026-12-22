@@ -6968,9 +6968,13 @@ async function hydrateAttachmentsFromSheetRows(rows){
       driveUploadedAt: current.driveUploadedAt || ''
     };
     if(current.dataUrl) merged.dataUrl = current.dataUrl;
-    await dbSaveFile(merged);
-    existing[id] = merged;
-    count++;
+    try {
+      await dbSaveFile(merged);
+      existing[id] = merged;
+      count++;
+    } catch(eSave) {
+      console.warn('Não foi possível cachear o anexo do Google Drive localmente:', id, eSave);
+    }
   }
   return count;
 }
@@ -9055,14 +9059,27 @@ async function handlePatientFileUpload(event, patientId, tipo){
 }
 
 async function openPatientFile(fileId){
+  // Abre a aba sincronamente (antes dos awaits) para não ser bloqueada como pop-up
+  // quando o arquivo precisa ser baixado do Google Drive.
+  var previewWindow = null;
+  try { previewWindow = window.open('', '_blank'); } catch(e){}
   try{
     var f = await dbGetFileById(fileId);
-    if(!f){ alert('Arquivo não encontrado.'); return; }
+    if(!f){
+      if(previewWindow) try{ previewWindow.close(); } catch(e){}
+      alert('Arquivo não encontrado.');
+      return;
+    }
     var blob = await getPatientFileBlob(f);
     var blobUrl = URL.createObjectURL(blob);
-    window.open(blobUrl, '_blank');
+    if(previewWindow && !previewWindow.closed){
+      previewWindow.location.href = blobUrl;
+    } else {
+      window.open(blobUrl, '_blank');
+    }
     setTimeout(function(){ try { URL.revokeObjectURL(blobUrl); } catch(e){} }, 60000);
   }catch(err){
+    if(previewWindow) try{ previewWindow.close(); } catch(e){}
     alert('Erro ao abrir arquivo: ' + err.message);
   }
 }
