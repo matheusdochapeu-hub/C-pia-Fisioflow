@@ -183,7 +183,7 @@ A interface é composta por 5 abas com proporção uniforme de 20%, sem quebra d
 - **Exclusão e LGPD:** excluir arquivo/paciente apaga do IndexedDB e tenta apagar no Drive; falhas vão para uma fila local (`ff_drive_pending_deletions_v1`) processada na próxima sincronização. Excluir a conta com a opção de Lixeira move planilha e pasta de anexos para a Lixeira; sair/excluir também informa que cópias no Drive permanecem.
 - **Limite e UX:** limite de 30 MB por anexo, ID local com sufixo aleatório, indicador `☁️ Google Drive`/`📱 Só neste aparelho` na lista, limpeza do input, mensagens de upload/saída/exclusão e modal de LGPD atualizados.
 - **Backup:** o JSON continua incluindo os anexos locais; o import continua restaurando no IndexedDB. Arquivos só no Drive não são baixados automaticamente para o JSON.
-- **Workspace:** criado `C:\Users\Matheus\Desktop\Matheus\7. IA\.agents\scripts\sync_workspace_drive.py`, que reutiliza o token do `gdrive`, compara MD5 e envia apenas arquivos novos/alterados (sem prune destrutivo). `C-pia-Fisioflow` foi criado no Drive e os repositórios sinalizados pelo check estão sendo alinhados; o baseline será atualizado após a conclusão.
+- **Workspace:** criado `C:\Users\Matheus\Desktop\Matheus\7. IA\.agents\scripts\sync_workspace_drive.py`, que reutiliza o token do `gdrive`, usa o projeto `475058268475` como cota (o projeto compartilhado do plugin estourava o limite), compara MD5 e envia apenas arquivos novos/alterados (sem prune destrutivo). Execução concluída: `C-pia-Fisioflow` criado no Drive (251 arquivos, 144 pastas; build intermediates excluídos, AAB/mapping finais mantidos), `fisioflow` +519, `maracaju88` +80, `matheus-app-fisioterapia` +77, `concursos-sp-agente` +646, `transparencia-usp` +30, `MiroFish` +7 (237 pastas criadas). O espelho inclui `.git` e arquivos locais ignorados (inclusive a keystore de assinatura Android); manter a conta Google segura. Verificação incremental final e atualização do baseline executadas em seguida.
 - **Service Worker:** `CACHE_VERSION` atualizado para `fisioflow-v99`.
 
 ### 🧪 Validação
@@ -197,4 +197,5 @@ A interface é composta por 5 abas com proporção uniforme de 20%, sem quebra d
 - Exclusão de anexo precisa cobrir IndexedDB + Drive + linha da planilha; usar a fila de deleções para falhas de rede.
 - Nunca persistir o token OAuth; o cache local de binários pode ser mantido para uso offline.
 - O sync do workspace é one-way (PC → Drive) e exige revisão quando houver edições feitas diretamente no Drive.
+- O espelho do workspace inclui arquivos ignorados pelo Git (keystore, credenciais locais) e o histórico `.git`; nunca compartilhar a pasta do Drive.
 - Ainda pendente: configurar a service account do Play no Apps Script e republicar o `Code.gs`. O limite Free de 10 pacientes em `user_drive` continua client-side. O histórico Git antigo ainda contém e-mails pessoais.
