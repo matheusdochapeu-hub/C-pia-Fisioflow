@@ -2281,6 +2281,72 @@
     font-family: 'IBM Plex Mono', monospace;
     font-size: 13.5px;
   }
+  .batch-pay-group-actions {
+    display: flex;
+    gap: 6px;
+    padding: 7px 10px;
+    background: var(--bg);
+    border-top: 1px dashed var(--line);
+    flex-wrap: wrap;
+  }
+  .batch-pay-stmt-mini {
+    flex: 1;
+    min-width: 120px;
+    border: 1px solid var(--accent);
+    background: var(--accent-soft2);
+    color: var(--accent-ink);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 9px;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    transition: all .14s ease;
+    white-space: nowrap;
+  }
+  .batch-pay-stmt-mini:hover {
+    background: var(--accent);
+    color: #fff;
+  }
+  .batch-pay-stmt-mini.ghost {
+    border-color: var(--line-strong);
+    background: var(--surface);
+    color: var(--ink-soft);
+  }
+  .batch-pay-stmt-mini.ghost:hover {
+    border-color: var(--primary);
+    color: var(--primary-deep);
+    background: var(--primary-soft);
+  }
+  .batch-pay-statement-bar {
+    background: var(--accent-soft2);
+    border: 1px solid var(--accent-line);
+    border-radius: var(--radius-xs);
+    padding: 9px 11px;
+    margin-bottom: 10px;
+  }
+  .batch-pay-statement-lbl {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--accent-ink);
+    margin-bottom: 7px;
+    line-height: 1.35;
+  }
+  .batch-pay-statement-btns {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .batch-pay-statement-btns .btn {
+    flex: 1;
+    min-width: 145px;
+    padding: 7px 10px;
+    font-size: 12px;
+  }
   .pay-modal-batch-box {
     background: var(--bg);
     border: 1px dashed var(--line-strong, #d8cbbf);
@@ -3600,8 +3666,8 @@ var PRO_FEATURE_CATALOG = {
     desc: 'No plano Gratuito você pode exportar todas as evoluções em lote. No Premium você também exporta sessões individuais ou selecionadas.'
   },
   batch_payment: {
-    title: 'Baixa / Pagamento em Lote',
-    desc: 'No plano Gratuito você marca um pagamento por vez. No Premium você dá baixa em vários atendimentos de uma só vez.'
+    title: 'Baixa / Pagamento em Lote e Conferência (PDF)',
+    desc: 'No plano Gratuito você marca um pagamento por vez. No Premium você dá baixa em vários atendimentos de uma só vez e emite demonstrativos de sessões a receber para conferência em PDF.'
   },
   batch_price_adjust: {
     title: 'Reajuste de Valores em Lote',
@@ -4065,7 +4131,7 @@ function openUpgradeProModal(featureKey){
             '✓ <strong>Rotas &amp; combustível</strong> + aniversários<br>' +
             '✓ <strong>Gráficos de Sinais Vitais</strong> + atalhos editáveis<br>' +
             '✓ <strong>Editor de PDFs</strong> + Ficha PDF + evolução individual<br>' +
-            '✓ <strong>Baixa/reajuste em lote</strong> + relatórios anuais<br>' +
+            '✓ <strong>Baixa/reajuste em lote</strong>, conferência PDF e relatórios anuais<br>' +
             '✓ <strong>Personalizar aba inicial</strong>' +
           '</div>' +
         '</div>' +
@@ -12588,6 +12654,8 @@ function openBatchPaymentModal(opts){
 
       '<div id="batchPaySummaryBox" class="batch-pay-summary"></div>' +
 
+      '<div id="batchPayStatementBar" class="batch-pay-statement-bar hidden"></div>' +
+
       '<label>Data do pagamento (aplicada ao bloco)</label>' +
       '<input id="batchPayDate" type="date" value="' + isoDate(new Date()) + '">' +
 
@@ -12696,6 +12764,10 @@ function renderBatchPaymentGroups(){
         '<div class="batch-pay-group-total">' + (selCount > 0 ? money(selSum) : money(g.total)) + '</div>' +
       '</label>' +
       '<div class="batch-pay-items">' + itemsHtml + '</div>' +
+      '<div class="batch-pay-group-actions">' +
+        '<button type="button" class="batch-pay-stmt-mini" data-patient-key="' + escapeHtml(g.key) + '" onclick="generateBatchPendingStatementPdf(this.dataset.patientKey)" title="Emitir PDF com sessões realizadas e a receber para o paciente conferir">&#128196; Conferência (PDF)</button>' +
+        '<button type="button" class="batch-pay-stmt-mini ghost" data-patient-key="' + escapeHtml(g.key) + '" onclick="var k=this.dataset.patientKey; runWithPdfPreviewEditor(function(){ generateBatchPendingStatementPdf(k); })" title="Pré-visualizar e editar o demonstrativo antes de enviar">&#128065;&#65039; Pré-visualizar</button>' +
+      '</div>' +
     '</div>';
   }).join('');
 
@@ -12772,6 +12844,248 @@ function updateBatchPaymentSummary(){
       ? 'Selecione sessões acima'
       : (sel.length === 1 ? '✓ Confirmar 1 pagamento' : '✓ Confirmar ' + sel.length + ' pagamentos');
   }
+  updateBatchPayStatementBar();
+}
+
+function getBatchPendingStatementPayload(patientKeyOpt){
+  var scope = (_batchPayState && _batchPayState.scope) ? _batchPayState.scope : 'month';
+  var allPending = getBatchPendingEntries(scope);
+  var allGroups = groupPendingEntriesByPatient(allPending);
+  var selectedMap = (_batchPayState && _batchPayState.selectedIds) ? _batchPayState.selectedIds : {};
+  var targetGroups = [];
+
+  if(patientKeyOpt){
+    var gMatch = allGroups.find(function(g){ return g.key === patientKeyOpt; });
+    if(gMatch){
+      var checkedInG = gMatch.itens.filter(function(e){ return Boolean(selectedMap[e.id]); });
+      var useItems = checkedInG.length > 0 ? checkedInG : gMatch.itens;
+      targetGroups.push({ key: gMatch.key, nome: gMatch.nome, itens: useItems, isPartial: checkedInG.length > 0 && checkedInG.length < gMatch.itens.length });
+    }
+  } else {
+    var visibleGroups = getVisibleBatchPayGroups();
+    var anyChecked = visibleGroups.some(function(g){
+      return g.itens.some(function(e){ return Boolean(selectedMap[e.id]); });
+    });
+    if(anyChecked){
+      visibleGroups.forEach(function(g){
+        var checkedInG = g.itens.filter(function(e){ return Boolean(selectedMap[e.id]); });
+        if(checkedInG.length > 0){
+          targetGroups.push({ key: g.key, nome: g.nome, itens: checkedInG, isPartial: checkedInG.length < g.itens.length });
+        }
+      });
+    } else if(_batchPayState && _batchPayState.patientKeyFilter && visibleGroups.length === 1){
+      var singleG = visibleGroups[0];
+      targetGroups.push({ key: singleG.key, nome: singleG.nome, itens: singleG.itens, isPartial: false });
+    }
+  }
+
+  return targetGroups.map(function(tg){
+    var sorted = tg.itens.slice().sort(function(a, b){
+      var cmpD = String(a.data || '').localeCompare(String(b.data || ''));
+      return cmpD !== 0 ? cmpD : String(a.hora || '').localeCompare(String(b.hora || ''));
+    });
+    var firstEntry = sorted[0];
+    var pObj = (firstEntry && typeof findPatientByName === 'function')
+      ? (patients.find(function(p){ return entryMatchesPatient(firstEntry, p); }) || findPatientByName(firstEntry.nome))
+      : null;
+    var legalName = pObj ? getPatientLegalName(pObj) : tg.nome;
+    var payerName = (pObj && pObj.responsavelNome) ? String(pObj.responsavelNome).trim() : '';
+    var total = sorted.reduce(function(acc, e){ return acc + (parseFloat(e.valor) || 0); }, 0);
+    var refLabel = '';
+    if(scope === 'month'){
+      refLabel = monthLabelCap(currentMonth);
+    } else if(sorted.length === 1){
+      refLabel = 'Sessão em aberto (' + formatDateBR(sorted[0].data) + ')';
+    } else if(sorted.length > 1){
+      refLabel = 'Sessões em aberto (' + formatDateBR(sorted[0].data) + ' a ' + formatDateBR(sorted[sorted.length - 1].data) + ')';
+    } else {
+      refLabel = 'Sessões em aberto';
+    }
+    return {
+      key: tg.key,
+      displayName: tg.nome,
+      legalName: legalName,
+      payerName: payerName,
+      sessions: sorted,
+      total: total,
+      isPartial: tg.isPartial,
+      refLabel: refLabel
+    };
+  }).filter(function(item){ return item.sessions.length > 0; });
+}
+
+function updateBatchPayStatementBar(){
+  var bar = document.getElementById('batchPayStatementBar');
+  if(!bar) return;
+  var payload = getBatchPendingStatementPayload();
+  if(!payload || payload.length === 0){
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+    return;
+  }
+  var totalSess = 0, totalVal = 0;
+  payload.forEach(function(it){ totalSess += it.sessions.length; totalVal += it.total; });
+  var hidden = isFinancialsHidden();
+  var moneyTxt = hidden ? 'R$ •••' : formatMoney(totalVal);
+  var whoTxt = payload.length === 1
+    ? escapeHtml(payload[0].displayName)
+    : (payload.length + ' pacientes');
+  var sessWord = totalSess === 1 ? 'sessão a receber' : 'sessões a receber';
+
+  bar.classList.remove('hidden');
+  bar.innerHTML =
+    '<div class="batch-pay-statement-lbl">&#128196; Conferência p/ paciente (antes de pagar): <strong>' + whoTxt + '</strong> · ' + totalSess + ' ' + sessWord + ' (' + moneyTxt + ')</div>' +
+    '<div class="batch-pay-statement-btns">' +
+      '<button type="button" id="btnBatchEmitStatement" class="btn accent" onclick="generateBatchPendingStatementPdf()">&#128196; Emitir Conferência (PDF)</button>' +
+      '<button type="button" id="btnBatchPreviewStatement" class="btn ghost" onclick="runWithPdfPreviewEditor(function(){ generateBatchPendingStatementPdf(); })">&#128065;&#65039; Pré-visualizar e editar</button>' +
+    '</div>';
+}
+
+function generateBatchPendingStatementPdf(patientKeyOpt){
+  if(typeof requireProFeature === 'function' && !requireProFeature('batch_payment')) return;
+  var payload = getBatchPendingStatementPayload(patientKeyOpt);
+  if(!payload || payload.length === 0){
+    showToast('Selecione um paciente ou marque as sessões para emitir a conferência.', 'info');
+    return;
+  }
+
+  var doc = createAppPdfDoc();
+  var isMulti = payload.length > 1;
+  var diasCurto = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  var accentRgb = [181, 84, 46];
+  var stripeRgb = [248, 236, 224];
+
+  if(isMulti){
+    receiptHeader(doc, 'Demonstrativo Consolidado · A Receber');
+    doc.setFontSize(10.5); doc.setTextColor(138, 111, 94);
+    doc.text('Referência: ' + (_batchPayState.scope === 'month' ? monthLabelCap(currentMonth) : 'Sessões em aberto'), 15, 54);
+    doc.text('Pacientes inclusos para conferência: ' + payload.length, 15, 61);
+
+    var rowY = 72, rowH = 9;
+    doc.setFillColor(accentRgb[0], accentRgb[1], accentRgb[2]);
+    doc.rect(15, rowY, 180, rowH, 'F');
+    doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5);
+    doc.text('PACIENTE', 19, rowY + 6);
+    doc.text('SESSÕES', 105, rowY + 6);
+    doc.text('SITUAÇÃO', 135, rowY + 6);
+    doc.text('A RECEBER', 191, rowY + 6, { align: 'right' });
+    doc.setFont('helvetica', 'normal');
+    rowY += rowH;
+
+    var grandTotal = 0, totalSess = 0;
+    payload.forEach(function(item, idx){
+      if(rowY + rowH > 250){ doc.addPage(); rowY = 20; }
+      grandTotal += item.total;
+      totalSess += item.sessions.length;
+      if(idx % 2 === 0){ doc.setFillColor(stripeRgb[0], stripeRgb[1], stripeRgb[2]); doc.rect(15, rowY, 180, rowH, 'F'); }
+      doc.setTextColor(58, 42, 32); doc.setFontSize(9.5);
+      doc.text(item.legalName, 19, rowY + 6);
+      doc.text(String(item.sessions.length), 105, rowY + 6);
+      doc.setTextColor(138, 90, 20);
+      doc.text('Em aberto', 135, rowY + 6);
+      doc.setTextColor(58, 42, 32);
+      doc.text(formatMoney(item.total), 191, rowY + 6, { align: 'right' });
+      rowY += rowH;
+    });
+
+    rowY += 4;
+    doc.setDrawColor(accentRgb[0], accentRgb[1], accentRgb[2]); doc.setLineWidth(0.5);
+    doc.line(15, rowY, 195, rowY);
+    rowY += 9;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
+    doc.setTextColor(accentRgb[0], accentRgb[1], accentRgb[2]);
+    doc.text('Total Geral a Receber: ' + formatMoney(grandTotal) + '  (' + totalSess + ' sessões)', 19, rowY);
+    drawStamp(doc, 175, 260);
+    doc.setFontSize(8.5); doc.setTextColor(138, 111, 94); doc.setFont('helvetica', 'normal');
+    doc.text('Emitido em ' + formatDateBR(isoDate(new Date())), 15, 280);
+  }
+
+  payload.forEach(function(item, pIdx){
+    if(isMulti || pIdx > 0){
+      doc.addPage();
+    }
+    receiptHeader(doc, 'Demonstrativo de Sessões · Conferência');
+
+    var curY = 56;
+    doc.setFontSize(11); doc.setFont('helvetica', 'normal'); doc.setTextColor(138, 111, 94);
+    doc.text('Paciente:', 15, curY);
+    doc.setTextColor(58, 42, 32); doc.setFont('helvetica', 'bold');
+    doc.text(item.legalName, 45, curY);
+    curY += 7;
+
+    if(item.payerName && normName(item.payerName) !== normName(item.legalName)){
+      doc.setFont('helvetica', 'normal'); doc.setTextColor(138, 111, 94);
+      doc.text('Responsável:', 15, curY);
+      doc.setTextColor(58, 42, 32); doc.setFont('helvetica', 'bold');
+      doc.text(item.payerName, 45, curY);
+      curY += 7;
+    }
+
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(138, 111, 94);
+    doc.text('Referência:', 15, curY);
+    doc.setTextColor(58, 42, 32); doc.setFont('helvetica', 'bold');
+    doc.text(item.refLabel, 45, curY);
+    curY += 10;
+
+    var rH = 9;
+    doc.setFillColor(accentRgb[0], accentRgb[1], accentRgb[2]);
+    doc.rect(15, curY, 180, rH, 'F');
+    doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5);
+    doc.text('DATA', 19, curY + 6);
+    doc.text('DIA', 48, curY + 6);
+    doc.text('HORÁRIO', 68, curY + 6);
+    doc.text('SITUAÇÃO', 96, curY + 6);
+    doc.text('VALOR', 191, curY + 6, { align: 'right' });
+    doc.setFont('helvetica', 'normal');
+    curY += rH;
+
+    doc.setFontSize(9.5);
+    item.sessions.forEach(function(s, sIdx){
+      if(curY + rH > 246){
+        doc.addPage();
+        curY = 20;
+      }
+      if(sIdx % 2 === 0){
+        doc.setFillColor(stripeRgb[0], stripeRgb[1], stripeRgb[2]);
+        doc.rect(15, curY, 180, rH, 'F');
+      }
+      var dObj = new Date(String(s.data || '') + 'T12:00:00');
+      var dowTxt = !isNaN(dObj.getTime()) ? diasCurto[dObj.getDay()] : '-';
+      doc.setTextColor(58, 42, 32);
+      doc.text(formatDateBR(s.data), 19, curY + 6);
+      doc.text(dowTxt, 48, curY + 6);
+      doc.text(s.hora || '-', 68, curY + 6);
+      doc.setTextColor(138, 90, 20);
+      doc.text('Realizada', 96, curY + 6);
+      doc.setTextColor(58, 42, 32);
+      doc.text(formatMoney(s.valor), 191, curY + 6, { align: 'right' });
+      curY += rH;
+    });
+
+    curY += 4;
+    doc.setDrawColor(accentRgb[0], accentRgb[1], accentRgb[2]); doc.setLineWidth(0.5);
+    doc.line(15, curY, 195, curY);
+    curY += 9;
+    doc.setFontSize(11); doc.setFont('helvetica', 'bold'); doc.setTextColor(accentRgb[0], accentRgb[1], accentRgb[2]);
+    doc.text('Total a Receber (' + item.sessions.length + (item.sessions.length === 1 ? ' sessão' : ' sessões') + '): ' + formatMoney(item.total), 19, curY);
+
+    curY += 10;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(138, 111, 94);
+    doc.text('Documento emitido exclusivamente para conferência das sessões realizadas antes do pagamento.', 15, curY);
+    doc.text('Não vale como recibo de quitação.', 15, curY + 4.5);
+
+    drawStamp(doc, 175, 260);
+    doc.setFontSize(8.5); doc.setTextColor(138, 111, 94); doc.setFont('helvetica', 'normal');
+    doc.text('Emitido em ' + formatDateBR(isoDate(new Date())), 15, 280);
+  });
+
+  var y = currentMonth.getFullYear(), m = currentMonth.getMonth() + 1;
+  var fileName = isMulti
+    ? 'conferencia_multiplos_' + m + '_' + y + '.pdf'
+    : 'conferencia_' + String(payload[0].legalName).replace(/\s+/g, '_') + '_' + m + '_' + y + '.pdf';
+
+  doc.save(fileName);
+  showToast('Demonstrativo para conferência gerado em PDF.', 'ok');
 }
 
 async function submitBatchPayment(){
@@ -12968,15 +13282,33 @@ function badgeClick(id, returnToContext){
 /* ============================================================
    COMPROVANTES MENSALS (INDIVIDUAL E MÚLTIPLOS PACIENTES)
    ============================================================ */
+function isPatientArchivedFlag(p){
+  if(!p) return false;
+  if(p.arquivado === true) return true;
+  return String(p.arquivado || '').trim().toLowerCase() === 'sim';
+}
+
+function getMonthlyReceiptActivePatients(){
+  return (patients || []).filter(function(p){
+    return p && !isPatientArchivedFlag(p);
+  }).sort(function(a,b){
+    return getPatientDisplayName(a).localeCompare(getPatientDisplayName(b),'pt-BR');
+  });
+}
+
 function openMonthlyReceipt(){
   if(patients.length === 0){
     alert('Ainda não há pacientes cadastrados.');
     return;
   }
 
-  var y = currentMonth.getFullYear(), m = currentMonth.getMonth();
-  var sortedPatients = patients.slice().sort(function(a,b){ return getPatientDisplayName(a).localeCompare(getPatientDisplayName(b),'pt-BR'); });
+  var sortedPatients = getMonthlyReceiptActivePatients();
+  if(sortedPatients.length === 0){
+    alert('Não há pacientes ativos cadastrados para emitir comprovantes.');
+    return;
+  }
 
+  var y = currentMonth.getFullYear(), m = currentMonth.getMonth();
   rebuildFinancialDupIndex();
 
   var rowsHtml = sortedPatients.map(function(p){
@@ -12986,7 +13318,7 @@ function openMonthlyReceipt(){
       return !isNaN(d.getTime()) && entryMatchesPatient(e, p) && d.getFullYear() === y && d.getMonth() === m;
     }).length;
 
-    var sBadge = sCount > 0 ? '<span class="patient-chk-count">(' + sCount + ' sessões)</span>' : '<span style="color:var(--ink-soft);font-size:11px;">(0 sessões)</span>';
+    var sBadge = sCount > 0 ? '<span class="patient-chk-count">(' + sCount + (sCount === 1 ? ' sessão' : ' sessões') + ')</span>' : '<span style="color:var(--ink-soft);font-size:11px;">(0 sessões)</span>';
 
     return '<label class="patient-chk-row">' +
       '<input type="checkbox" class="rec-patient-chk" value="'+escapeHtml(p.id)+'" '+(sCount>0?'checked':'')+'>' +
@@ -12995,17 +13327,20 @@ function openMonthlyReceipt(){
     '</label>';
   }).join('');
 
+  var edTag = ((typeof hasPlanFeature === 'function') && !hasPlanFeature('pdf_editor')) ? ' <span class="plan-pill-badge pro" style="font-size:9px;padding:1px 6px;margin-left:2px;">⭐ PREMIUM</span>' : '';
+
   var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
     '<div class="modal">' +
       '<div class="grabber"></div>' +
       '<h2>Comprovantes de Sessões</h2>' +
       '<p style="font-size:12.5px;color:var(--ink-soft);margin:0 0 10px;">Selecione um ou vários pacientes para gerar os comprovantes conjuntos em PDF.</p>' +
 
-      '<div style="display:flex;align-items:center;justify-content:space-between;background:var(--bg);padding:8px 10px;border-radius:var(--radius-xs);margin-bottom:8px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:var(--bg);padding:8px 10px;border-radius:var(--radius-xs);margin-bottom:8px;">' +
         '<span style="font-size:12px;font-weight:700;color:var(--primary-deep);">&#128197; ' + monthLabelCap(currentMonth) + '</span>' +
-        '<label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;cursor:pointer;">' +
-          '<input type="checkbox" id="chkSelectAllRec" onchange="toggleSelectAllRec(this)"> Selecionar todos' +
-        '</label>' +
+        '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto;">' +
+          '<button type="button" id="btnRecSelectAll" class="btn small ghost" style="width:auto;padding:4px 9px;font-size:11px;font-weight:700;" onclick="setAllReceiptPatientsChecked(true)">Selecionar todos</button>' +
+          '<button type="button" id="btnRecDeselectAll" class="btn small ghost" style="width:auto;padding:4px 9px;font-size:11px;font-weight:700;" onclick="setAllReceiptPatientsChecked(false)">Desmarcar todos</button>' +
+        '</div>' +
       '</div>' +
 
       '<div class="patient-chk-list">' + rowsHtml + '</div>' +
@@ -13013,16 +13348,20 @@ function openMonthlyReceipt(){
       '<div class="btn-row" style="flex-wrap:wrap;">' +
         '<button class="btn ghost" onclick="closeModal()">Cancelar</button>' +
         '<button class="btn accent" style="flex:1;min-width:165px;" onclick="submitMonthlyReceipt()">&#128196; Gerar Comprovante(s)</button>' +
-        '<button class="btn ghost" style="flex:1;min-width:175px;" onclick="runWithPdfPreviewEditor(function(){submitMonthlyReceipt();})">&#128065;&#65039; Pré-visualizar e editar</button>' +
+        '<button class="btn ghost" style="flex:1;min-width:175px;" onclick="runWithPdfPreviewEditor(function(){submitMonthlyReceipt();})">&#128065;&#65039; Pré-visualizar e editar' + edTag + '</button>' +
       '</div>' +
     '</div>' +
   '</div>';
   openModal(html);
 }
 
-function toggleSelectAllRec(master){
+function setAllReceiptPatientsChecked(checked){
   var chks = document.querySelectorAll('.rec-patient-chk');
-  chks.forEach(function(c){ c.checked = master.checked; });
+  chks.forEach(function(c){ c.checked = Boolean(checked); });
+}
+
+function toggleSelectAllRec(master){
+  setAllReceiptPatientsChecked(Boolean(master && master.checked));
 }
 
 function submitMonthlyReceipt(){

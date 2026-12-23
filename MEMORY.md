@@ -8,8 +8,8 @@ Este documento registra de forma definitiva a arquitetura, regras de negócio ap
 - **Repositório:** `matheusdochapeu-hub/C-pia-Fisioflow` (Branch: `main`)
 - **PWA & Front-End:** Single Page Application (SPA) em HTML5/Vanilla JavaScript + CSS moderno (alta performance em dispositivos móveis).
 - **Back-End / API:** Google Apps Script (`Code.gs`) integrado ao Google Sheets com arquitetura multi-tenant.
-- **Service Worker:** `fisioflow-v99` (`sw.js`).
-- **Suíte de Testes:** Node.js native test runner (`node --test test/*.test.js`) com 100% de aprovação (186 testes / 46 suítes).
+- **Service Worker:** `fisioflow-v100` (`sw.js`).
+- **Suíte de Testes:** Node.js native test runner (`node --test test/*.test.js`) com 100% de aprovação (190 testes / 47 suítes).
 
 ---
 
@@ -198,4 +198,23 @@ A interface é composta por 5 abas com proporção uniforme de 20%, sem quebra d
 - Nunca persistir o token OAuth; o cache local de binários pode ser mantido para uso offline.
 - O sync do workspace é one-way (PC → Drive) e exige revisão quando houver edições feitas diretamente no Drive.
 - O espelho do workspace inclui arquivos ignorados pelo Git (keystore, credenciais locais) e o histórico `.git`; nunca compartilhar a pasta do Drive.
+
+---
+
+## [2026-12-23] - Paridade Financeira (Conferência PDF em Bloco + Comprovantes de Sessões) com separação Free vs Premium
+
+### Alterações replicadas de `fisioflow` / `matheus-app-fisioterapia`
+- **Demonstrativo de Sessões a Receber para Conferência em PDF (`PREMIUM` — `batch_payment` + `pdf_editor`):**
+  - Adicionado em **Pagamentos em Bloco** (`openBatchPaymentModal`): barra consolidada `#batchPayStatementBar` e ações por paciente (`📄 Conferência (PDF)` e `👁️ Pré-visualizar`).
+  - `generateBatchPendingStatementPdf` protegido com `requireProFeature('batch_payment')` (dupla guarda junto a `openBatchPaymentModal`), já com situação `Realizada` e sem o aviso amarelo redundante acima da tabela.
+  - Botões `Pré-visualizar` / `Pré-visualizar e editar` continuam exigindo `pdf_editor` (`runWithPdfPreviewEditor`).
+  - Atualizadas descrições de `PRO_FEATURE_CATALOG.batch_payment` e da comparação do modal `openUpgradeProModal`.
+- **Comprovantes de Sessões (`FREE` + `PREMIUM` no editor PDF):**
+  - `openMonthlyReceipt` passa a ocultar pacientes arquivados (`isPatientArchivedFlag` / `getMonthlyReceiptActivePatients`), corrige singular/plural (`1 sessão` vs `N sessões`) e substitui o checkbox único pelos botões `Selecionar todos` (`#btnRecSelectAll`) e `Desmarcar todos` (`#btnRecDeselectAll`) via `setAllReceiptPatientsChecked`.
+  - Mantido liberado no plano **Free**; botão `Pré-visualizar e editar` sinaliza `⭐ PREMIUM` no plano Free e segue protegido por `pdf_editor`.
+- **Segurança (`f352c99`):** proteção contra sequestro de contas legadas sem PIN já estava aplicada no commit `7d1f0b5` (Free e Premium).
+- **Service Worker:** `CACHE_VERSION` atualizado para `fisioflow-v100`.
+
+### Validação
+- `node --test test/*.test.js`: **190 testes / 47 suítes, 0 falhas** (inclui novo `test/batch_pending_statement.test.js` cobrindo geração Premium, bloqueio Free e Comprovantes de Sessões).
 - Ainda pendente: configurar a service account do Play no Apps Script e republicar o `Code.gs`. O limite Free de 10 pacientes em `user_drive` continua client-side. O histórico Git antigo ainda contém e-mails pessoais.
