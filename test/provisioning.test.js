@@ -962,3 +962,42 @@ test('getOrCreateUsersDriveFolder_ cria/usa subpasta isolada dentro da pasta rai
   assert.equal(reg.success, true);
   assert.equal(driveFiles.get(reg.spreadsheetId)._folderId, subFolderId);
 });
+
+test('Conta legada sem PIN nao pode ser sequestrada por login com e-mail (PIN_SETUP_REQUIRED)', () => {
+  const env = createMockAppsScriptEnv();
+  const { sandbox, masterSs } = env;
+
+  const reg = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'register_user',
+        usuarioId: 'usr_legacy_owner',
+        email: 'legacy@example.com',
+        pin: '246810',
+        nome: 'Dra. Legacy'
+      })
+    }
+  }).getContent());
+  assert.equal(reg.success, true);
+
+  // Simula conta legada: remove o PinHash da _Usuarios
+  const uSheet = masterSs.getSheetByName('_Usuarios');
+  uSheet._rows[1][8] = '';
+
+  // Atacante tenta entrar com o e-mail da vitima em outro aparelho, informando um PIN qualquer
+  const hijack = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'register_user',
+        usuarioId: 'usr_attacker_legacy',
+        email: 'legacy@example.com',
+        pin: '999999'
+      })
+    }
+  }).getContent());
+
+  assert.equal(hijack.success, false, 'login em conta legada sem PIN deve ser recusado');
+  assert.equal(hijack.spreadsheetId, undefined, 'nao pode devolver a planilha da vitima');
+  assert.equal(hijack.usuarioId, undefined, 'nao pode devolver o usuarioId da vitima');
+  assert.ok(String(hijack.error || '').indexOf('PIN_SETUP_REQUIRED') >= 0, 'erro deve orientar a recuperacao de PIN');
+});

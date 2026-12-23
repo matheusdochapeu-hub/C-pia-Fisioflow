@@ -1219,16 +1219,10 @@ function resolveSpreadsheet_(usuarioId, meta, options) {
       resetPinFailures_(lockScope);
     }
 
-    // Se é uma conta legada ainda sem PIN e o usuário informou um PIN válido no login, ativa a proteção agora
-    if (allowEmailLookup && !foundPinHash && rawPin) {
-      if (!isValidAccessPin_(rawPin)) {
-        throw new Error('PIN_INVALID:O PIN de acesso deve conter exatamente 6 dígitos numéricos.');
-      }
-      var upgradedHash = hashAccessPin_(rawPin, foundRowUid);
-      try {
-        uSheet.getRange(foundRowIdx, 9).setValue(upgradedHash);
-        foundPinHash = upgradedHash;
-      } catch(eUpPin){}
+    // Conta legada sem PIN: não permita definir o PIN no login (qualquer um poderia assumir a conta).
+    // O dono precisa provar posse do e-mail pelo fluxo "Esqueci minha senha".
+    if (allowEmailLookup && !foundPinHash) {
+      throw new Error('PIN_SETUP_REQUIRED:Esta conta ainda não tem PIN. Use "Esqueci minha senha" para receber um código no e-mail cadastrado e definir seu PIN com segurança.');
     }
 
     var resolvedPlanInfo = normalizeUserPlan_(foundPlan, foundPlanUntil);
