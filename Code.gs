@@ -543,6 +543,7 @@ function assertPinNotLocked_(scopeKey) {
   var key = getPinAttemptCacheKey_(scopeKey);
   if (!key) return;
   if (readPinFailCount_(key) >= PIN_MAX_ATTEMPTS) {
+    try { console.warn('ARGOS_PIN_LOCKED ' + key); } catch (eLogPin) {}
     throw new Error('PIN_LOCKED:Muitas tentativas incorretas de PIN. Por segurança, aguarde 15 minutos antes de tentar novamente.');
   }
 }
@@ -552,6 +553,7 @@ function recordPinFailure_(scopeKey) {
   if (!key) return 0;
   var next = readPinFailCount_(key) + 1;
   writePinFailCount_(key, next);
+  try { console.warn('ARGOS_PIN_FAIL ' + key + ' count=' + next); } catch (eLogPin) {}
   return next;
 }
 

@@ -269,3 +269,11 @@ A interface é composta por 5 abas com proporção uniforme de 20%, sem quebra d
 - UsuarioId não é fator de autenticação para ações destrutivas/sensíveis; exigir PIN atual.
 - Validar IDs de planilha e derivar URLs no servidor.
 - A C-pia é o único app com o fluxo completo de Drive OAuth/attachments/migração; portar para fisioflow/TOFlow/matheus/de645 exige trazer OAuth/Drive API e colunas de migração (projeto separado).
+
+
+## [2026-12-28 14:35] - Logging de seguranca do PIN
+
+- recordPinFailure_ registra ARGOS_PIN_FAIL com a chave hash do escopo e a contagem.
+- assertPinNotLocked_ registra ARGOS_PIN_LOCKED quando o limite e atingido.
+- Logs sao enviados ao console/Stackdriver do Apps Script sem e-mail nem PIN em texto claro.
+- Alertas podem ser configurados no Google Cloud Logging filtrando por ARGOS_PIN_FAIL/ARGOS_PIN_LOCKED.
