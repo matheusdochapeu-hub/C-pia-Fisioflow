@@ -218,3 +218,31 @@ A interface é composta por 5 abas com proporção uniforme de 20%, sem quebra d
 ### Validação
 - `node --test test/*.test.js`: **190 testes / 47 suítes, 0 falhas** (inclui novo `test/batch_pending_statement.test.js` cobrindo geração Premium, bloqueio Free e Comprovantes de Sessões).
 - Ainda pendente: configurar a service account do Play no Apps Script e republicar o `Code.gs`. O limite Free de 10 pacientes em `user_drive` continua client-side. O histórico Git antigo ainda contém e-mails pessoais.
+
+## [2026-12-28 12:20] - Revisão e Correção Automática (/autofix)
+
+### 🔍 Problemas Identificados & Causa Raiz
+- **Bypass de assinatura**: cliente concedia Premium local quando a verificação no servidor falhava; token de compra não era único por conta; ativação manual exigia apenas segredo compartilhado.
+- **XSS armazenado em anexos**: upload aceitava image/* (incluindo SVG) e abria blob na mesma origem.
+- **XSS por IDs em handlers inline**: IDs de agenda/paciente/entrada sem escape de string JS.
+- **PIN fraco**: hash SHA-256 simples de PIN de 6 dígitos.
+- **Erros internos** devolvidos ao cliente.
+
+### 🛠️ Correções Implementadas
+- Play Billing: removido fallback local (fail-closed); compra precisa ser confirmada no servidor; hash do purchase token não pode ser reutilizado por outra conta; ativação manual exige segredo com pelo menos 32 caracteres; token de compra não fica no aparelho.
+- Anexos: somente PDF/PNG/JPEG/WebP, validação de MIME + magic bytes no upload e no blob antes de abrir/baixar; limite de 30 MB.
+- IDs: helper escapeJsAttr nos handlers inline.
+- PIN: PBKDF2-HMAC-SHA256 com 12.000 iterações (configurável), migração automática do SHA-256 legado.
+- Erros internos logados; cliente recebe mensagem genérica; códigos de PIN preservados.
+- Service worker atualizado para fisioflow-v101; testes de segurança, pagamento e migração.
+
+### 🧪 Validação
+- node --test test/*.test.js: **194 testes, 0 falhas**.
+- Cobertura nova: token de compra reutilizado em outra conta rejeitado (PLAY_TOKEN_ALREADY_USED), fallback local removido, anexos e migração de PIN.
+
+### 🧠 Regras & Decisões Aprendidas
+- Premium só pode ser concedido pelo servidor; cliente nunca é fonte de verdade.
+- Purchase token deve ser vinculado a uma única conta; ativação manual exige segredo forte (32+ chars).
+- Anexos clínicos só PDF/imagem raster, com magic bytes; nunca abrir blob na origem sem validação.
+- Novos PINs usam PBKDF2; manter verificação legada até migrar.
+- Pendências: 2FA/TOTP, migração de contas legadas no Drive do desenvolvedor e logging de segurança dedicado.

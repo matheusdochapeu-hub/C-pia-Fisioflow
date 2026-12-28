@@ -55,6 +55,7 @@ function createCodeGsSandbox(scriptPropsMap = {}, options = {}) {
   const driveFiles = new Map();
   const driveFolders = new Map();
   const props = new Map(Object.entries(scriptPropsMap));
+  if (!props.has('FISIOFLOW_PIN_KDF_ITERATIONS')) props.set('FISIOFLOW_PIN_KDF_ITERATIONS', '1000');
   let seq = 1;
   let createCount = 0;
 
@@ -216,6 +217,15 @@ function createCodeGsSandbox(scriptPropsMap = {}, options = {}) {
       DigestAlgorithm: { SHA_256: 'sha256' },
       Charset: { UTF_8: 'utf8' },
       computeDigest: (_alg, str) => Array.from(crypto.createHash('sha256').update(String(str), 'utf8').digest()),
+      computeHmacSha256Signature: (value, key) => {
+        const toBuf = (v) => {
+          if (typeof v === 'string') return Buffer.from(v, 'utf8');
+          if (Array.isArray(v) || ArrayBuffer.isView(v)) return Buffer.from(Array.from(v).map((b) => (b < 0 ? b + 256 : b)));
+          return Buffer.from(String(v), 'utf8');
+        };
+        const buf = crypto.createHmac('sha256', toBuf(key)).update(toBuf(value)).digest();
+        return Array.from(buf, (b) => (b > 127 ? b - 256 : b));
+      },
       computeRsaSha256Signature: (value, key) => {
         const sign = crypto.createSign('RSA-SHA256');
         sign.update(String(value));
@@ -302,7 +312,7 @@ test('validateOnboardingStepData valida rigorosamente todas as 4 etapas obrigat�
 });
 
 test('Code.gs: modo user_drive cria ZERO planilhas no Drive do desenvolvedor e migra usuários pioneiros com Premium automático', () => {
-  const env = createCodeGsSandbox({ FISIOFLOW_BILLING_SECRET: 'segredo_billing_teste' });
+  const env = createCodeGsSandbox({ FISIOFLOW_BILLING_SECRET: 'segredo_billing_teste_1234567890abcdef' });
   const { sandbox, getCreateCount } = env;
 
   // 1. Novo usuário em modo user_drive -> cria ZERO planilhas no Drive do dev!
@@ -427,7 +437,7 @@ test('Code.gs: modo user_drive cria ZERO planilhas no Drive do desenvolvedor e m
 });
 
 test('Code.gs: limite de 10 pacientes ativos no Free em contas legadas e desbloqueio no Premium', () => {
-  const { sandbox } = createCodeGsSandbox({ FISIOFLOW_BILLING_SECRET: 'segredo_billing_teste' });
+  const { sandbox } = createCodeGsSandbox({ FISIOFLOW_BILLING_SECRET: 'segredo_billing_teste_1234567890abcdef' });
 
   const reg = JSON.parse(sandbox.doPost({
     postData: {
@@ -479,7 +489,7 @@ test('Code.gs: limite de 10 pacientes ativos no Free em contas legadas e desbloq
         usuarioId: 'usr_lim_10',
         plan: 'pro',
         planUntil: '2099-12-31',
-        billingSecret: 'segredo_billing_teste'
+        billingSecret: 'segredo_billing_teste_1234567890abcdef'
       })
     }
   }).getContent());
@@ -545,7 +555,7 @@ test('Code.gs: conta Free não se autopromove via migração e conta legada pend
 });
 
 test('Code.gs: bulk_import respeita limite Free, deduplica e neutraliza fórmulas; arquivar é Premium', () => {
-  const env = createCodeGsSandbox({ FISIOFLOW_BILLING_SECRET: 'segredo_billing_teste' });
+  const env = createCodeGsSandbox({ FISIOFLOW_BILLING_SECRET: 'segredo_billing_teste_1234567890abcdef' });
   const { sandbox } = env;
   const reg = JSON.parse(sandbox.doPost({
     postData: { contents: JSON.stringify({
@@ -602,7 +612,7 @@ test('Code.gs: bulk_import respeita limite Free, deduplica e neutraliza fórmula
   const promo = JSON.parse(sandbox.doPost({
     postData: { contents: JSON.stringify({
       action: 'activate_plan_purchase', usuarioId: 'usr_bulk_free', plan: 'pro',
-      planUntil: '2099-12-31', billingSecret: 'segredo_billing_teste'
+      planUntil: '2099-12-31', billingSecret: 'segredo_billing_teste_1234567890abcdef'
     }) }
   }).getContent());
   assert.equal(promo.success, true);
@@ -801,6 +811,27 @@ test('Code.gs: verificação de assinatura Google Play usa service account, grav
   assert.equal(row[17], crypto.createHash('sha256').update(token, 'utf8').digest('hex'), 'Deve armazenar apenas o hash do purchase token');
   assert.ok(row[16], 'PlayUntil deve ser preenchido');
   assert.ok(row[18], 'PlayVerifiedAt deve ser preenchido');
+
+  // A mesma compra não pode liberar Premium em outra conta.
+  const regOther = JSON.parse(sandbox.doPost({
+    postData: { contents: JSON.stringify({
+      action: 'register_user', storageMode: 'user_drive', onlyNew: true,
+      usuarioId: 'usr_play_other', email: 'play.other@gmail.com', pin: '654321', nome: 'Dra. Outra'
+    }) }
+  }).getContent());
+  assert.equal(regOther.success, true);
+  const reused = JSON.parse(sandbox.doPost({
+    postData: { contents: JSON.stringify({
+      action: 'verify_play_purchase', usuarioId: 'usr_play_other',
+      productId: 'fisioflow_pro_anual', purchaseToken: token
+    }) }
+  }).getContent());
+  assert.equal(reused.success, false);
+  assert.equal(reused.code, 'PLAY_TOKEN_ALREADY_USED');
+  const otherStatus = JSON.parse(sandbox.doGet({
+    parameter: { action: 'account_status', usuarioId: 'usr_play_other' }
+  }).getContent());
+  assert.equal(otherStatus.plan, 'free');
 
   // Assinatura expirada: plano efetivo volta a Free, mas o histórico da verificação fica registrado.
   subscriptionExpiry = Date.now() - 1000;
@@ -1079,6 +1110,11 @@ test('Frontend: matriz exata Free (10 ativos + recursos liberados) vs Premium (1
   assert.ok(htmlSource.includes('475058268475-dplfvik14ntar091j2mltlpc8tbbjsln.apps.googleusercontent.com'), 'atendimentos.html deve usar o novo Client ID OAuth dedicado do FisioFlow App');
   assert.ok(htmlSource.includes('async function syncPlayStorePurchasesOnStartup('), 'Deve suportar restauração automática e manual de assinaturas Google Play');
   assert.ok(htmlSource.includes("action: 'verify_play_purchase'"), 'Frontend deve verificar a assinatura no servidor via verify_play_purchase');
+  assert.ok(!htmlSource.includes('applyPlayStoreProEntitlement(active.itemId'), 'Frontend não pode conceder Premium local quando o servidor falha');
+  assert.ok(!htmlSource.includes('await applyPlayStoreProEntitlement(sku, purchaseToken'), 'Frontend não pode conceder Premium local sem confirmação do servidor');
+  assert.ok(!htmlSource.includes('await applyPlayStoreProEntitlement(active.itemId'), 'Frontend não pode conceder Premium local em falha de restauração');
+  assert.ok(htmlSource.includes('Não foi possível confirmar a assinatura com o servidor'), 'Falha de verificação deve ser fail-closed');
+  assert.ok(codeGsSource.includes('PLAY_TOKEN_ALREADY_USED'), 'Code.gs deve rejeitar o mesmo purchase token em outra conta');
   assert.ok(codeGsSource.includes("action === 'verify_play_purchase'"), 'Code.gs deve expor a verificação server-side de assinatura');
   assert.ok(codeGsSource.includes('FISIOFLOW_PLAY_SERVICE_ACCOUNT_JSON'), 'Code.gs deve usar service account configurada em Script Properties');
   assert.ok(htmlSource.includes('id="btnRestorePlayPurchase"'), 'Modal de upgrade na Play Store deve oferecer botão de restaurar assinatura');
@@ -1093,7 +1129,7 @@ test('Frontend: matriz exata Free (10 ativos + recursos liberados) vs Premium (1
   assert.ok(twaGradle.includes('targetSdk 36') && twaGradle.includes('signingConfigs'), 'build.gradle do TWA deve mirar targetSdk 36 e suportar signingConfigs');
   assert.ok(twaGradle.includes("hostName: 'matheusdochapeu-hub.github.io'") && twaGradle.includes("applicationId: 'io.github.matheusdochapeu_hub.fisioflow'"), 'TWA deve apontar diretamente para o GitHub Pages sem dependência de Netlify');
   assert.ok(!htmlSource.includes('class="welcome-choice-arrow"'), 'Cards da tela inicial não devem exibir setas à direita');
-  assert.ok(swSource.includes("fisioflow-v100"), 'sw.js deve estar com CACHE_VERSION atualizado');
+  assert.ok(swSource.includes("fisioflow-v101"), 'sw.js deve estar com CACHE_VERSION atualizado');
   assert.ok(!htmlSource.includes('AKfycbyPVtxIN2llbdL63tSDVKcKOR6MHIkj6Ond_F_t-UYFAPNse63EgrMcnoBtWkVasTSH'), 'atendimentos.html não deve apontar para o Apps Script do FisioFlow original');
   assert.ok(!codeGsSource.includes('15KQib53SsZE-Se-MIfu1SmNSsIVZ8Q1J'), 'Code.gs não deve apontar para a pasta do Drive do FisioFlow original');
 });

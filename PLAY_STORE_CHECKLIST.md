@@ -80,7 +80,7 @@ O endpoint `verify_play_purchase` do `Code.gs` consulta a Google Play Developer 
 5. Publique uma nova versão do `Code.gs`.
 6. Teste com uma conta de licença de teste: após comprar/restaurar, o app deve mostrar o plano ativo via Google Play e o servidor deve registrar `PlaySku`, `PlayUntil`, `PlayTokenHash` e `PlayVerifiedAt`. A verificação é limitada a 20 consultas por hora por usuário.
 
-> O package e os SKUs usados no servidor são constantes: `io.github.matheusdochapeu_hub.fisioflow`, `fisioflow_pro_mensal` e `fisioflow_pro_anual`. O `FISIOFLOW_BILLING_SECRET` antigo continua apenas para ativação manual/legado e não é usado nessa verificação. Sem a service account configurada, o app cai no entitlement local da Digital Goods API; configurar a variável é o que ativa a validação no servidor.
+> O package e os SKUs usados no servidor são constantes: `io.github.matheusdochapeu_hub.fisioflow`, `fisioflow_pro_mensal` e `fisioflow_pro_anual`. O `FISIOFLOW_BILLING_SECRET` antigo continua apenas para ativação manual/legado; ele precisa ter pelo menos 32 caracteres e não é usado na verificação normal. Sem a service account configurada, o app não concede Premium localmente; configurar a variável é o que ativa a validação no servidor.
 
 ---
 

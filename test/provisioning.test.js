@@ -15,6 +15,7 @@ function createMockAppsScriptEnv() {
   const driveFiles = new Map();
   const driveFolders = new Map();
   const scriptProps = new Map();
+  scriptProps.set('FISIOFLOW_PIN_KDF_ITERATIONS', '1000');
   const sentEmails = [];
   let seq = 1;
 
@@ -217,6 +218,15 @@ function createMockAppsScriptEnv() {
         const buf = crypto.createHash('sha256').update(String(input), 'utf8').digest();
         return Array.from(buf, (b) => (b > 127 ? b - 256 : b));
       },
+      computeHmacSha256Signature: (value, key) => {
+        const toBuf = (v) => {
+          if (typeof v === 'string') return Buffer.from(v, 'utf8');
+          if (Array.isArray(v) || ArrayBuffer.isView(v)) return Buffer.from(Array.from(v).map((b) => (b < 0 ? b + 256 : b)));
+          return Buffer.from(String(v), 'utf8');
+        };
+        const buf = crypto.createHmac('sha256', toBuf(key)).update(toBuf(value)).digest();
+        return Array.from(buf, (b) => (b > 127 ? b - 256 : b));
+      },
       getUuid: () => crypto.randomUUID(),
       formatDate: (d) => d.toISOString().slice(0, 10),
       parseDate: (s) => new Date(s.replace(' ', 'T'))
@@ -284,7 +294,7 @@ test('register_user repetido 10x com a mesma conta e PIN cria apenas 1 planilha 
   // Garante que o PIN foi salvo apenas como hash SHA-256 (nunca em texto puro)
   const uSheet = masterSs.getSheetByName('_Usuarios');
   const storedPinHash = uSheet._rows[1][8];
-  assert.ok(storedPinHash && storedPinHash.length === 64, 'PinHash deve ser SHA-256 hex de 64 chars');
+  assert.ok(storedPinHash && storedPinHash.indexOf('pbkdf2_sha256$') === 0, 'PinHash deve usar PBKDF2-HMAC-SHA256');
   assert.notEqual(storedPinHash, '246810', 'PIN nunca deve ser armazenado em texto puro');
 
   // Verifica que a planilha foi movida para a pasta dedicada "FisioFlow App - Planilhas de Usuários"
@@ -999,5 +1009,35 @@ test('Conta legada sem PIN nao pode ser sequestrada por login com e-mail (PIN_SE
   assert.equal(hijack.success, false, 'login em conta legada sem PIN deve ser recusado');
   assert.equal(hijack.spreadsheetId, undefined, 'nao pode devolver a planilha da vitima');
   assert.equal(hijack.usuarioId, undefined, 'nao pode devolver o usuarioId da vitima');
-  assert.ok(String(hijack.error || '').indexOf('PIN_SETUP_REQUIRED') >= 0, 'erro deve orientar a recuperacao de PIN');
+  assert.equal(hijack.code, 'PIN_SETUP_REQUIRED', 'erro deve orientar a recuperacao de PIN');
+});
+
+test('migra PinHash legado (SHA-256) para PBKDF2 no login por e-mail sem bloquear o acesso', () => {
+  const env = createMockAppsScriptEnv();
+  const reg = JSON.parse(env.sandbox.doPost({
+    postData: { contents: JSON.stringify({
+      action: 'register_user',
+      email: 'legacy.migration@gmail.com',
+      pin: '246810',
+      nome: 'Dra. Legacy'
+    }) }
+  }).getContent());
+  assert.equal(reg.success, true);
+
+  const uSheet = env.masterSs.getSheetByName('_Usuarios');
+  const row = uSheet._rows[1];
+  const uid = String(row[0]);
+  row[8] = env.sandbox.hashLegacyAccessPin_('246810', uid);
+  assert.equal(row[8].length, 64, 'hash legado deve ter 64 hex');
+
+  const login = JSON.parse(env.sandbox.doPost({
+    postData: { contents: JSON.stringify({
+      action: 'register_user',
+      onlyExisting: true,
+      email: 'legacy.migration@gmail.com',
+      pin: '246810'
+    }) }
+  }).getContent());
+  assert.equal(login.success, true);
+  assert.ok(String(env.masterSs.getSheetByName('_Usuarios')._rows[1][8]).indexOf('pbkdf2_sha256$') === 0, 'login deve migrar o hash');
 });

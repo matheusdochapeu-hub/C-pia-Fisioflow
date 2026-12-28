@@ -3892,31 +3892,9 @@ function selectUpgradeCycle(cycle){
 }
 
 async function applyPlayStoreProEntitlement(sku, purchaseToken, silent){
-  var validSkus = [PLAY_BILLING_PRO_PRODUCT_ID, PLAY_BILLING_PRO_ANNUAL_ID];
-  if(config){
-    // Mantém separado o plano-base vindo do servidor (Pioneiro) da assinatura Google Play local.
-    if(config.planBase === undefined){
-      config.planBase = config.playSku ? 'free' : ((config.plan === 'pro') ? 'pro' : 'free');
-    }
-    if(sku && validSkus.indexOf(sku) > -1){
-      config.playSku = sku;
-      // A validade real é preenchida pela verificação na Google Play (servidor);
-      // sem ela, o entitlement local não expira até a próxima consulta.
-      config.playUntil = '';
-    }
-    // O purchaseToken é usado apenas na confirmação/verificação; não deve ficar persistido no aparelho.
-    try { delete config.playPurchaseToken; } catch(e) { config.playPurchaseToken = undefined; }
-    config.plan = getActivePlan();
-    try{ localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); }catch(e){}
-  }
-  if(typeof refreshUiAfterPlanChange === 'function'){
-    refreshUiAfterPlanChange();
-  } else if(typeof updatePlanUI === 'function'){
-    updatePlanUI();
-  }
-  if(!silent){
-    showToast('✅ FisioFlow Premium ativo via Google Play!', 'ok');
-  }
+  // Fallback local removido: o servidor é a única fonte do Premium.
+  // Mantido apenas como no-op defensivo para builds antigos do app.
+  return false;
 }
 
 async function verifyPlayPurchaseWithServer(sku, purchaseToken, silent){
@@ -3982,10 +3960,12 @@ async function syncPlayStorePurchasesOnStartup(showFeedback){
         if(showFeedback) closeModal();
         return !!(verified.subscriptionActive || verified.plan === 'pro');
       }
-      // Servidor de verificação ainda não configurado/offline: mantém o entitlement local da Google Play.
-      await applyPlayStoreProEntitlement(active.itemId, active.purchaseToken || '', !showFeedback);
-      if(showFeedback) closeModal();
-      return true;
+      // Servidor indisponível: não conceder Premium localmente.
+      if(showFeedback){
+        showToast('Não foi possível confirmar a assinatura com o servidor. Tente "Restaurar assinatura" novamente.', 'err');
+        closeModal();
+      }
+      return false;
     }
     // A consulta funcionou e não há assinatura ativa: remove um eventual cache local de assinatura cancelada/expirada.
     if(config && config.playSku){
@@ -4038,7 +4018,7 @@ async function startPlayStoreBillingUpgrade(cycle){
                 showToast('⚠️ A Google Play não confirmou uma assinatura ativa. Toque em "Restaurar assinatura" em instantes.', 'err');
               }
             } else {
-              await applyPlayStoreProEntitlement(sku, purchaseToken, false);
+              showToast('⚠️ Não foi possível confirmar a assinatura no servidor. Tente "Restaurar assinatura" novamente.', 'err');
             }
           } else {
             await syncPlayStorePurchasesOnStartup(false);
@@ -4228,6 +4208,71 @@ function escapeHtml(s){
     .replace(/'/g, '&#39;');
 }
 function onlyDigits(s){ return String(s||'').replace(/\D/g,''); }
+function escapeJsAttr(s){
+  if(s === null || s === undefined) return '';
+  return String(s)
+    .replace(/\\/g, '\\\\')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, "\\'")
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n');
+}
+var PATIENT_FILE_MAX_BYTES = 30 * 1024 * 1024;
+var SAFE_PATIENT_FILE_MIMES_ = ['application/pdf','image/png','image/jpeg','image/webp'];
+function patientFileMimeFromDataUrl_(dataUrl){
+  try {
+    var m = String(dataUrl || '').match(/^data:([^;,]+);base64,/i);
+    return m ? String(m[1] || '').toLowerCase() : '';
+  } catch(e){ return ''; }
+}
+function normalizePatientMime_(mime){
+  var m = String(mime || '').toLowerCase().trim();
+  if(m === 'image/jpg') m = 'image/jpeg';
+  return m;
+}
+function isSafePatientMime_(mime){
+  return SAFE_PATIENT_FILE_MIMES_.indexOf(normalizePatientMime_(mime)) !== -1;
+}
+function patientFileBytesSafe_(bytes, mime){
+  mime = normalizePatientMime_(mime);
+  if(mime === 'application/pdf'){
+    for(var p=0; p+4 < bytes.length; p++){
+      if(bytes[p]===0x25 && bytes[p+1]===0x50 && bytes[p+2]===0x44 && bytes[p+3]===0x46 && bytes[p+4]===0x2D) return true;
+    }
+    return false;
+  }
+  if(mime === 'image/png') return bytes.length >= 8 && bytes[0]===0x89 && bytes[1]===0x50 && bytes[2]===0x4E && bytes[3]===0x47 && bytes[4]===0x0D && bytes[5]===0x0A && bytes[6]===0x1A && bytes[7]===0x0A;
+  if(mime === 'image/jpeg') return bytes.length >= 3 && bytes[0]===0xFF && bytes[1]===0xD8 && bytes[2]===0xFF;
+  if(mime === 'image/webp') return bytes.length >= 12 && bytes[0]===0x52 && bytes[1]===0x49 && bytes[2]===0x46 && bytes[3]===0x46 && bytes[8]===0x57 && bytes[9]===0x45 && bytes[10]===0x42 && bytes[11]===0x50;
+  return false;
+}
+function patientFileDataUrlSafe_(dataUrl){
+  try {
+    var s = String(dataUrl || '');
+    var comma = s.indexOf(',');
+    if(comma < 0) return false;
+    var mime = normalizePatientMime_(patientFileMimeFromDataUrl_(s));
+    if(!isSafePatientMime_(mime)) return false;
+    var b64 = s.slice(comma + 1, comma + 1 + 1400);
+    if(!b64) return false;
+    var bstr = atob(b64);
+    var bytes = [];
+    var limit = Math.min(bstr.length, mime === 'application/pdf' ? 1024 : 12);
+    for(var i=0; i<limit; i++) bytes.push(bstr.charCodeAt(i));
+    return patientFileBytesSafe_(bytes, mime);
+  } catch(e){ return false; }
+}
+async function validatePatientBlob_(blob, mime){
+  try{
+    var safeMime = normalizePatientMime_(mime || (blob && blob.type) || '');
+    if(!isSafePatientMime_(safeMime)) return false;
+    var buf = await blob.slice(0, 1024).arrayBuffer();
+    return patientFileBytesSafe_(Array.from(new Uint8Array(buf)), safeMime);
+  }catch(e){ return false; }
+}
 
 /* Formatador amigável de tamanho de arquivo */
 function formatFileSize(bytes){
@@ -8441,11 +8486,11 @@ function openPatientForm(patientId){
           '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
             '<label class="btn ghost small" style="cursor:pointer;padding:4px 8px;font-size:11.5px;display:inline-flex;align-items:center;gap:4px;">' +
               '<span>📁 Galeria</span>' +
-              '<input type="file" id="pFormPhotoInput" accept="image/*" class="hidden" onchange="handlePatientPhotoSelect(event)">' +
+              '<input type="file" id="pFormPhotoInput" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="handlePatientPhotoSelect(event)">' +
             '</label>' +
             '<label class="btn ghost small" style="cursor:pointer;padding:4px 8px;font-size:11.5px;display:inline-flex;align-items:center;gap:4px;">' +
               '<span>📷 Câmera</span>' +
-              '<input type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePatientPhotoSelect(event)">' +
+              '<input type="file" accept="image/png,image/jpeg,image/webp" capture="environment" class="hidden" onchange="handlePatientPhotoSelect(event)">' +
             '</label>' +
             '<button type="button" id="pFormPhotoRemoveBtn" class="btn ghost small '+(currentPhoto?'':'hidden')+'" style="color:var(--danger);padding:4px 8px;font-size:11.5px;" onclick="removePatientPhotoPreview()">Remover</button>' +
           '</div>' +
@@ -9024,11 +9069,11 @@ async function openPatientFilesModal(patientId, tipo){
       '<div class="btn-row" style="margin-top:0;margin-bottom:14px;">' +
         '<label class="btn accent small" style="flex:1;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">' +
           '<span>&#128194; Subir PDF / Arquivo</span>' +
-          '<input type="file" accept="application/pdf,image/*" class="hidden" onchange="handlePatientFileUpload(event, \''+p.id+'\', \''+tipo+'\')">' +
+          '<input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" class="hidden" onchange="handlePatientFileUpload(event, \''+escapeJsAttr(p.id)+'\', \''+escapeJsAttr(tipo)+'\')">' +
         '</label>' +
         '<label class="btn primary small" style="flex:1;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">' +
           '<span>&#128247; Bater Foto</span>' +
-          '<input type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePatientFileUpload(event, \''+p.id+'\', \''+tipo+'\')">' +
+          '<input type="file" accept="image/png,image/jpeg,image/webp" capture="environment" class="hidden" onchange="handlePatientFileUpload(event, \''+escapeJsAttr(p.id)+'\', \''+escapeJsAttr(tipo)+'\')">' +
         '</label>' +
       '</div>' +
 
@@ -9069,9 +9114,9 @@ async function renderPatientFilesList(patientId, tipo){
           '<div class="file-meta">'+escapeHtml(dtFormatted)+' · '+escapeHtml(formatFileSize(f.size))+syncTag+'</div>' +
         '</div>' +
         '<div class="file-actions">' +
-          '<button onclick="openPatientFile(\''+f.id+'\')" title="Visualizar / Abrir">&#128065; Abrir</button>' +
-          '<button onclick="downloadPatientFile(\''+f.id+'\')" title="Baixar arquivo">&#11015; Baixar</button>' +
-          '<button style="color:var(--danger);" onclick="removePatientFile(\''+f.id+'\', \''+patientId+'\', \''+tipo+'\')" title="Excluir">&#10005;</button>' +
+          '<button onclick="openPatientFile(\''+escapeJsAttr(f.id)+'\')" title="Visualizar / Abrir">&#128065; Abrir</button>' +
+          '<button onclick="downloadPatientFile(\''+escapeJsAttr(f.id)+'\')" title="Baixar arquivo">&#11015; Baixar</button>' +
+          '<button style="color:var(--danger);" onclick="removePatientFile(\''+escapeJsAttr(f.id)+'\', \''+escapeJsAttr(patientId)+'\', \''+escapeJsAttr(tipo)+'\')" title="Excluir">&#10005;</button>' +
         '</div>' +
       '</div>';
     }).join('');
@@ -9096,13 +9141,18 @@ async function handlePatientFileUpload(event, patientId, tipo){
   reader.onerror = function(){ showToast('Não foi possível ler o arquivo selecionado.', 'err'); };
   reader.onload = async function(e){
     var base64 = e.target.result;
+    if(!patientFileDataUrlSafe_(base64)){
+      showToast('Tipo de arquivo não permitido. Envie PDF, PNG, JPEG ou WebP.', 'err');
+      return;
+    }
+    var safeMime = normalizePatientMime_(patientFileMimeFromDataUrl_(base64));
     var fileObj = {
       id: 'f_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
       pacienteId: patientId,
       tipo: tipo,
       nome: file.name || ((tipo==='exame'?'Exame_':'Doc_') + isoDate(new Date())),
       data: new Date().toISOString(),
-      mimeType: file.type || 'application/octet-stream',
+      mimeType: safeMime,
       dataUrl: base64,
       size: file.size
     };
@@ -9137,6 +9187,11 @@ async function openPatientFile(fileId){
       return;
     }
     var blob = await getPatientFileBlob(f);
+    if(!await validatePatientBlob_(blob, f.mimeType)){
+      if(previewWindow) try{ previewWindow.close(); } catch(e){}
+      alert('Tipo de arquivo não permitido por segurança.');
+      return;
+    }
     var blobUrl = URL.createObjectURL(blob);
     if(previewWindow && !previewWindow.closed){
       previewWindow.location.href = blobUrl;
@@ -9156,6 +9211,10 @@ async function downloadPatientFile(fileId){
     if(!f){ alert('Arquivo não encontrado.'); return; }
 
     var blob = await getPatientFileBlob(f);
+    if(!await validatePatientBlob_(blob, f.mimeType)){
+      alert('Tipo de arquivo não permitido por segurança.');
+      return;
+    }
     var blobUrl = URL.createObjectURL(blob);
 
     var a = document.createElement('a');
@@ -9437,12 +9496,12 @@ function renderPatientFinancialDetails(patientId){
     return '<div class="top-row">' +
       '<div class="nm">' +
         '<div>'+formatDateBR(e.data)+(e.hora ? ' · '+escapeHtml(e.hora) : '')+'</div>' +
-        '<span class="badge '+(pago?'pago':'pendente')+'" onclick="badgeClick(\''+e.id+'\', \''+patientId+'\');">'+escapeHtml(e.status)+'</span>' +
+        '<span class="badge '+(pago?'pago':'pendente')+'" onclick="badgeClick(\''+escapeJsAttr(e.id)+'\', \''+escapeJsAttr(patientId)+'\');">'+escapeHtml(e.status)+'</span>' +
       '</div>' +
       '<div class="vl" style="margin-right:6px;">'+(hidden ? 'R$ •••' : formatMoney(e.valor))+'</div>' +
       '<div class="rep-entry-actions">' +
-        '<button class="rep-entry-btn" onclick="openEditEntry(\''+e.id+'\', \''+patientId+'\')" title="Editar lançamento">&#9998; Editar</button>' +
-        '<button class="rep-entry-btn del" onclick="deleteEntry(\''+e.id+'\', \''+patientId+'\')" title="Excluir lançamento">&#10005;</button>' +
+        '<button class="rep-entry-btn" onclick="openEditEntry(\''+escapeJsAttr(e.id)+'\', \''+escapeJsAttr(patientId)+'\')" title="Editar lançamento">&#9998; Editar</button>' +
+        '<button class="rep-entry-btn del" onclick="deleteEntry(\''+escapeJsAttr(e.id)+'\', \''+escapeJsAttr(patientId)+'\')" title="Excluir lançamento">&#10005;</button>' +
       '</div>' +
     '</div>';
   }).join('');
@@ -9459,7 +9518,7 @@ function renderPatientFinancialDetails(patientId){
           '</div>' +
           '<div class="vl" style="margin-right:6px;color:var(--accent-ink);">'+(hidden ? 'R$ •••' : formatMoney(vEff))+'</div>' +
           '<div class="rep-entry-actions">' +
-            '<button class="rep-entry-btn" style="background:var(--success-soft);color:var(--success-ink);border-color:var(--success);" onclick="completeScheduleCheckin(\''+sc.id+'\'); renderPatientFinancialDetails(\''+patientId+'\');" title="Confirmar que foi realizado">&#10003; Check-in</button>' +
+            '<button class="rep-entry-btn" style="background:var(--success-soft);color:var(--success-ink);border-color:var(--success);" onclick="completeScheduleCheckin(\''+sc.id+'\'); renderPatientFinancialDetails(\''+escapeJsAttr(patientId)+'\');" title="Confirmar que foi realizado">&#10003; Check-in</button>' +
           '</div>' +
         '</div>';
       }).join('');
@@ -9654,17 +9713,17 @@ function renderEvolutionsTab(){
           (ev.pa ? '<span class="badge-vital pa">PA: '+escapeHtml(ev.pa)+'</span>' : '') +
           (ev.fc ? '<span class="badge-vital fc">FC: '+escapeHtml(ev.fc)+'</span>' : '') +
           (ev.spo2 ? '<span class="badge-vital spo2" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:2px 6px;border-radius:4px;font-weight:700;font-size:11px;">SPO2: '+escapeHtml(ev.spo2)+(String(ev.spo2).indexOf('%')>-1?'':'%')+'</span>' : '') +
-          (evPatRef ? '<button type="button" class="btn-vital-chart" onclick="openVitalSignsHistoryModal(\''+safePatRef+'\', \''+escapeHtml(ev.id)+'\')" title="Ver gráfico do histórico de sinais vitais">&#128200; Histórico</button>' : '') +
+          (evPatRef ? '<button type="button" class="btn-vital-chart" onclick="openVitalSignsHistoryModal(\''+safePatRef+'\', \''+escapeHtml(escapeJsAttr(ev.id))+'\')" title="Ver gráfico do histórico de sinais vitais">&#128200; Histórico</button>' : '') +
         '</div>' +
       '</div>' +
       (ev.estadoClinico ? '<div class="evo-section-block"><div class="evo-section-title">Estado Clínico Geral</div><div class="evo-section-text">'+escapeHtml(ev.estadoClinico)+'</div></div>' : '') +
       (ev.condutas ? '<div class="evo-section-block"><div class="evo-section-title">Condutas Fisioterapêuticas</div><div class="evo-section-text">'+escapeHtml(ev.condutas)+'</div></div>' : '') +
       (ev.observacoes ? '<div class="evo-section-block"><div class="evo-section-title">Observações</div><div class="evo-section-text">'+escapeHtml(ev.observacoes)+'</div></div>' : '') +
       '<div class="evo-card-actions" style="flex-wrap:wrap;">' +
-        '<button onclick="generateSingleEvolutionPDF(\''+ev.id+'\')">&#128196; PDF</button>' +
-        '<button onclick="runWithPdfPreviewEditor(function(){generateSingleEvolutionPDF(\''+ev.id+'\');})">&#128065;&#65039; Pré-visualizar e editar</button>' +
-        '<button onclick="openEditEvolution(\''+ev.id+'\')">&#9998; Editar</button>' +
-        '<button class="del" onclick="deleteEvolution(\''+ev.id+'\')">&#10005; Excluir</button>' +
+        '<button onclick="generateSingleEvolutionPDF(\''+escapeJsAttr(ev.id)+'\')">&#128196; PDF</button>' +
+        '<button onclick="runWithPdfPreviewEditor(function(){generateSingleEvolutionPDF(\''+escapeJsAttr(ev.id)+'\');})">&#128065;&#65039; Pré-visualizar e editar</button>' +
+        '<button onclick="openEditEvolution(\''+escapeJsAttr(ev.id)+'\')">&#9998; Editar</button>' +
+        '<button class="del" onclick="deleteEvolution(\''+escapeJsAttr(ev.id)+'\')">&#10005; Excluir</button>' +
       '</div>' +
     '</div>';
   }).join('');
@@ -10002,9 +10061,9 @@ function openEditEvolution(id){
       '<textarea id="editEvoObservacoes">'+escapeHtml(ev.observacoes || '')+'</textarea>' +
 
       '<div class="btn-row">' +
-        '<button class="btn danger small" onclick="deleteEvolution(\''+ev.id+'\')">Excluir</button>' +
+        '<button class="btn danger small" onclick="deleteEvolution(\''+escapeJsAttr(ev.id)+'\')">Excluir</button>' +
         '<button class="btn ghost" onclick="closeModal()">Cancelar</button>' +
-        '<button class="btn primary" id="saveEditEvoBtn" style="flex:1;" onclick="submitEditEvolution(\''+ev.id+'\')">Salvar</button>' +
+        '<button class="btn primary" id="saveEditEvoBtn" style="flex:1;" onclick="submitEditEvolution(\''+escapeJsAttr(ev.id)+'\')">Salvar</button>' +
       '</div>' +
     '</div>' +
   '</div>';
@@ -10731,7 +10790,7 @@ function openPatientEvolutions(patientId){
     : pEvos.map(function(ev){
         return '<div class="evo-card" style="margin-bottom:8px;padding:10px;">' +
           '<div style="display:flex;align-items:flex-start;gap:10px;">' +
-            '<input type="checkbox" class="evo-select-chk" value="'+ev.id+'" checked onchange="updateSelectedEvoUI(\''+patientId+'\')" style="margin-top:2px;accent-color:var(--primary);width:16px;height:16px;cursor:pointer;flex-shrink:0;">' +
+            '<input type="checkbox" class="evo-select-chk" value="'+escapeJsAttr(ev.id)+'" checked onchange="updateSelectedEvoUI(\''+escapeJsAttr(patientId)+'\')" style="margin-top:2px;accent-color:var(--primary);width:16px;height:16px;cursor:pointer;flex-shrink:0;">' +
             '<div style="flex:1;min-width:0;">' +
               '<div class="evo-card-head" style="margin-bottom:4px;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
                 '<div style="font-size:12px;font-weight:700;color:var(--primary-deep);">&#128197; '+formatDateBR(ev.data)+(ev.hora?' às '+ev.hora:'')+'</div>' +
@@ -10740,9 +10799,9 @@ function openPatientEvolutions(patientId){
                     (ev.pa ? '<span class="badge-vital pa">PA: '+escapeHtml(ev.pa)+'</span>' : '') +
                     (ev.fc ? '<span class="badge-vital fc">FC: '+escapeHtml(ev.fc)+'</span>' : '') +
                     (ev.spo2 ? '<span class="badge-vital spo2" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:2px 6px;border-radius:4px;font-weight:700;font-size:11px;">SPO2: '+escapeHtml(ev.spo2)+(String(ev.spo2).indexOf('%')>-1?'':'%')+'</span>' : '') +
-                    '<button type="button" class="btn-vital-chart" onclick="openVitalSignsHistoryModal(\''+patientId+'\', \''+ev.id+'\', true)" title="Ver gráfico do histórico de sinais vitais">&#128200; Histórico</button>' +
+                    '<button type="button" class="btn-vital-chart" onclick="openVitalSignsHistoryModal(\''+escapeJsAttr(patientId)+'\', \''+escapeJsAttr(ev.id)+'\', true)" title="Ver gráfico do histórico de sinais vitais">&#128200; Histórico</button>' +
                   '</div>' +
-                  '<button type="button" class="btn ghost small" style="width:auto;padding:2px 8px;font-size:11px;" onclick="openEditEvolution(\''+ev.id+'\')">✏️ Editar</button>' +
+                  '<button type="button" class="btn ghost small" style="width:auto;padding:2px 8px;font-size:11px;" onclick="openEditEvolution(\''+escapeJsAttr(ev.id)+'\')">✏️ Editar</button>' +
                 '</div>' +
               '</div>' +
               (ev.estadoClinico ? '<div class="evo-section-block" style="margin-top:4px;"><div class="evo-section-title">Estado Clínico</div><div class="evo-section-text" style="font-size:12px;">'+escapeHtml(ev.estadoClinico)+'</div></div>' : '') +
@@ -10756,7 +10815,7 @@ function openPatientEvolutions(patientId){
   var selectAllToolbar = pEvos.length > 0
     ? '<div style="display:flex;align-items:center;justify-content:space-between;padding:4px 4px 8px;margin-bottom:8px;border-bottom:1px solid var(--line);">' +
         '<label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--primary-deep);cursor:pointer;user-select:none;">' +
-          '<input type="checkbox" id="selectAllEvoChk" checked onchange="toggleSelectAllPatientEvos(\''+patientId+'\')" style="accent-color:var(--primary);width:16px;height:16px;cursor:pointer;">' +
+          '<input type="checkbox" id="selectAllEvoChk" checked onchange="toggleSelectAllPatientEvos(\''+escapeJsAttr(patientId)+'\')" style="accent-color:var(--primary);width:16px;height:16px;cursor:pointer;">' +
           '<span>Selecionar todas</span>' +
         '</label>' +
         '<span id="selectedEvoCount" style="font-size:11.5px;color:var(--ink-soft);font-weight:600;">'+pEvos.length+' de '+pEvos.length+' selecionada(s)</span>' +
@@ -10780,8 +10839,8 @@ function openPatientEvolutions(patientId){
 
       '<div class="btn-row" style="margin-top:14px;flex-wrap:wrap;">' +
         (pEvos.length > 0
-          ? '<button class="btn accent small" id="btnExportSelectedEvos" style="flex:1;min-width:140px;" onclick="exportSelectedPatientEvolutionsPDF(\''+patientId+'\')">&#128196; Exportar PDF ('+pEvos.length+')</button>' +
-            '<button class="btn ghost small" style="flex:1;min-width:165px;" onclick="runWithPdfPreviewEditor(function(){exportSelectedPatientEvolutionsPDF(\''+patientId+'\');})">&#128065;&#65039; Pré-visualizar e editar</button>'
+          ? '<button class="btn accent small" id="btnExportSelectedEvos" style="flex:1;min-width:140px;" onclick="exportSelectedPatientEvolutionsPDF(\''+escapeJsAttr(patientId)+'\')">&#128196; Exportar PDF ('+pEvos.length+')</button>' +
+            '<button class="btn ghost small" style="flex:1;min-width:165px;" onclick="runWithPdfPreviewEditor(function(){exportSelectedPatientEvolutionsPDF(\''+escapeJsAttr(patientId)+'\');})">&#128065;&#65039; Pré-visualizar e editar</button>'
           : '') +
         '<button class="btn ghost small" style="'+(pEvos.length === 0 ? 'width:100%;' : '')+'" onclick="closeModal()">Fechar</button>' +
       '</div>' +
@@ -11519,7 +11578,7 @@ function renderList(){
     var linkedSc = schedules.find(function(s){ return s.atendimentoId === e.id; });
 
     var paidNote = pago && e.paymentDate ? '<div class="paid-note">&#10003; Pago em '+formatDateBR(e.paymentDate)+'</div>' : '';
-    var payBtn = !pago ? '<button class="pay" onclick="openPaymentModal(\''+e.id+'\')">&#128176; Registrar pagamento</button>' : '';
+    var payBtn = !pago ? '<button class="pay" onclick="openPaymentModal(\''+escapeJsAttr(e.id)+'\')">&#128176; Registrar pagamento</button>' : '';
     var archBadge = isArchived ? '<span style="font-size:10px;font-weight:600;color:var(--ink-soft);background:var(--bg-tint);padding:1px 5px;border-radius:4px;margin-left:4px;">Finalizado</span>' : '';
     var schedBadge = linkedSc ? '<span style="font-size:10px;font-weight:600;color:var(--primary-deep);background:var(--primary-soft);padding:1px 6px;border-radius:99px;margin-left:4px;" title="Vinculado ao agendamento da Agenda">&#128197; Agenda</span>' : '';
 
@@ -11529,8 +11588,8 @@ function renderList(){
       ? '<span class="dup-badge" title="Mesma paciente, mesma data e mesmo hor&#225;rio de outro lan&#231;amento. Continua no hist&#243;rico, mas n&#227;o entra nos totais.">Duplicado &middot; fora dos totais</span>'
       : (isKeptDup ? '<span class="dup-badge" title="Voc&#234; optou por somar este lan&#231;amento repetido.">Duplicado &middot; somado por op&#231;&#227;o</span>' : '');
     var dupBtn = isDup
-      ? '<button class="btn-pill outline" onclick="toggleDuplicateKeep(\''+e.id+'\')">&#8634; Somar mesmo assim</button>'
-      : (isKeptDup ? '<button class="btn-pill outline" onclick="toggleDuplicateKeep(\''+e.id+'\')">&minus; N&#227;o somar</button>' : '');
+      ? '<button class="btn-pill outline" onclick="toggleDuplicateKeep(\''+escapeJsAttr(e.id)+'\')">&#8634; Somar mesmo assim</button>'
+      : (isKeptDup ? '<button class="btn-pill outline" onclick="toggleDuplicateKeep(\''+escapeJsAttr(e.id)+'\')">&minus; N&#227;o somar</button>' : '');
 
     return '<div class="entry'+(isDup?' is-dup':'')+'">' +
       '<div class="entry-body">' +
@@ -11543,18 +11602,18 @@ function renderList(){
           '</div>' +
           '<div class="right">' +
             '<div class="value">'+(hidden ? 'R$ •••' : formatMoney(e.valor))+'</div>' +
-            '<span class="badge '+(pago?'pago':'pendente')+'" onclick="badgeClick(\''+e.id+'\')">'+escapeHtml(e.status)+'</span>' +
+            '<span class="badge '+(pago?'pago':'pendente')+'" onclick="badgeClick(\''+escapeJsAttr(e.id)+'\')">'+escapeHtml(e.status)+'</span>' +
           '</div>' +
         '</div>' +
         '<div class="pill-action-stack" style="border-top:1px dashed var(--line);padding-top:10px;margin-top:8px;">' +
-          (!pago && !isDup ? '<button class="btn-pill primary-green" onclick="openPaymentModal(\''+e.id+'\')">💰 Registrar pagamento</button>' : '') +
+          (!pago && !isDup ? '<button class="btn-pill primary-green" onclick="openPaymentModal(\''+escapeJsAttr(e.id)+'\')">💰 Registrar pagamento</button>' : '') +
           dupBtn +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;width:100%;">' +
-            '<button style="flex:1;min-width:110px;width:auto;" class="btn-pill outline" onclick="generateReceipt(\''+e.id+'\')">📄 Recibo</button>' +
-            '<button style="flex:1;min-width:165px;width:auto;" class="btn-pill outline" onclick="runWithPdfPreviewEditor(function(){generateReceipt(\''+e.id+'\');})">👁️ Pré-visualizar e editar</button>' +
+            '<button style="flex:1;min-width:110px;width:auto;" class="btn-pill outline" onclick="generateReceipt(\''+escapeJsAttr(e.id)+'\')">📄 Recibo</button>' +
+            '<button style="flex:1;min-width:165px;width:auto;" class="btn-pill outline" onclick="runWithPdfPreviewEditor(function(){generateReceipt(\''+escapeJsAttr(e.id)+'\');})">👁️ Pré-visualizar e editar</button>' +
           '</div>' +
-          '<button class="btn-pill outline" onclick="openEditEntry(\''+e.id+'\')">✎ Editar</button>' +
-          '<button class="btn-pill danger-solid" onclick="deleteEntry(\''+e.id+'\')">🗑 Excluir</button>' +
+          '<button class="btn-pill outline" onclick="openEditEntry(\''+escapeJsAttr(e.id)+'\')">✎ Editar</button>' +
+          '<button class="btn-pill danger-solid" onclick="deleteEntry(\''+escapeJsAttr(e.id)+'\')">🗑 Excluir</button>' +
         '</div>' +
       '</div>' +
     '</div>';
@@ -12748,7 +12807,7 @@ function renderBatchPaymentGroups(){
     var itemsHtml = g.itens.map(function(e){
       var isSel = Boolean(_batchPayState.selectedIds[e.id]);
       return '<label class="batch-pay-item' + (isSel ? ' selected' : '') + '">' +
-        '<input type="checkbox" class="batch-pay-entry-chk" data-patient-key="' + escapeHtml(g.key) + '" value="' + escapeHtml(e.id) + '" ' + (isSel ? 'checked' : '') + ' onchange="toggleBatchPayEntry(this.value, this.checked)">' +
+        '<input type="checkbox" class="batch-pay-entry-chk" data-patient-key="' + escapeHtml(g.key) + '" value="' + escapeHtml(escapeJsAttr(e.id)) + '" ' + (isSel ? 'checked' : '') + ' onchange="toggleBatchPayEntry(this.value, this.checked)">' +
         '<span class="batch-pay-item-date">' + formatDateBR(e.data) + (e.hora ? ' &middot; ' + escapeHtml(e.hora) : '') + '</span>' +
         '<span class="batch-pay-item-val">' + money(e.valor) + '</span>' +
       '</label>';
@@ -13189,7 +13248,7 @@ function openPaymentModal(id, returnToContext){
       (samePatList.length > 1
         ? '<button type="button" class="btn-pill outline-highlight" style="height:35px;min-height:35px;font-size:12px;" data-patient-key="' + escapeHtml(patKey) + '"' + retAttr + ' onclick="openBatchPaymentModal({ scope:\'' + samePatScope + '\', preselectPatientKey:this.dataset.patientKey, returnToContext:this.dataset.returnContext || \'\' })">✓ Selecionar todas de ' + escapeHtml(patName) + ' (' + samePatList.length + ' · ' + money(samePatTotal) + ')</button>'
         : '') +
-      '<button type="button" class="btn-pill outline" style="height:35px;min-height:35px;font-size:12px;" data-entry-id="' + escapeHtml(e.id) + '"' + retAttr + ' onclick="openBatchPaymentModal({ scope:\'' + (monthPending.length > 0 ? 'month' : 'all') + '\', preselectEntryId:this.dataset.entryId, returnToContext:this.dataset.returnContext || \'\' })">👥 Selecionar mais sessões / pacientes</button>' +
+      '<button type="button" class="btn-pill outline" style="height:35px;min-height:35px;font-size:12px;" data-entry-id="' + escapeHtml(escapeJsAttr(e.id)) + '"' + retAttr + ' onclick="openBatchPaymentModal({ scope:\'' + (monthPending.length > 0 ? 'month' : 'all') + '\', preselectEntryId:this.dataset.entryId, returnToContext:this.dataset.returnContext || \'\' })">👥 Selecionar mais sessões / pacientes</button>' +
     '</div>';
   }
 
@@ -13982,11 +14041,11 @@ function renderReportBody(){
                 '<div style="font-weight:600;color:var(--ink);">'+formatDateBR(e.data)+(e.hora ? ' &middot; '+escapeHtml(e.hora) : '')+'</div>' +
                 paidInfo +
               '</div>' +
-              '<span class="badge '+(pago?'pago':'pendente')+'" style="cursor:pointer;" title="Clique para alterar status" onclick="badgeClick(\''+e.id+'\', \'reports\')">'+escapeHtml(e.status)+'</span>' +
+              '<span class="badge '+(pago?'pago':'pendente')+'" style="cursor:pointer;" title="Clique para alterar status" onclick="badgeClick(\''+escapeJsAttr(e.id)+'\', \'reports\')">'+escapeHtml(e.status)+'</span>' +
               '<div style="font-family:\'IBM Plex Mono\',monospace;font-weight:600;font-size:12px;min-width:74px;text-align:right;">'+(hidden ? 'R$ •••' : formatMoney(e.valor))+'</div>' +
               '<div class="rep-entry-actions">' +
-                '<button class="rep-entry-btn" onclick="openEditEntry(\''+e.id+'\', \'reports\')" title="Editar lançamento">&#9998; Editar</button>' +
-                '<button class="rep-entry-btn del" onclick="deleteEntry(\''+e.id+'\', \'reports\')" title="Excluir lançamento">&#10005;</button>' +
+                '<button class="rep-entry-btn" onclick="openEditEntry(\''+escapeJsAttr(e.id)+'\', \'reports\')" title="Editar lançamento">&#9998; Editar</button>' +
+                '<button class="rep-entry-btn del" onclick="deleteEntry(\''+escapeJsAttr(e.id)+'\', \'reports\')" title="Excluir lançamento">&#10005;</button>' +
               '</div>' +
             '</div>';
           }).join('');
@@ -14222,11 +14281,11 @@ function renderWorkCalendar(){
         '<div style="font-weight:700;color:var(--ink);">'+escapeHtml(dispName)+'</div>' +
         '<div style="font-size:11px;color:var(--ink-soft);">'+(e.hora ? '&#128336; '+escapeHtml(e.hora) : 'Horário não informado')+paidInfo+'</div>' +
       '</div>' +
-      '<span class="badge '+(pago?'pago':'pendente')+'" style="cursor:pointer;" title="Clique para alterar status" onclick="badgeClick(\''+e.id+'\', \'reports\')">'+escapeHtml(e.status)+'</span>' +
+      '<span class="badge '+(pago?'pago':'pendente')+'" style="cursor:pointer;" title="Clique para alterar status" onclick="badgeClick(\''+escapeJsAttr(e.id)+'\', \'reports\')">'+escapeHtml(e.status)+'</span>' +
       '<div style="font-family:\'IBM Plex Mono\',monospace;font-weight:600;font-size:12px;min-width:74px;text-align:right;">'+(hidden ? 'R$ •••' : formatMoney(e.valor))+'</div>' +
       '<div class="rep-entry-actions">' +
-        '<button class="rep-entry-btn" onclick="openEditEntry(\''+e.id+'\', \'reports\')" title="Editar lançamento">&#9998; Editar</button>' +
-        '<button class="rep-entry-btn del" onclick="deleteEntry(\''+e.id+'\', \'reports\')" title="Excluir lançamento">&#10005;</button>' +
+        '<button class="rep-entry-btn" onclick="openEditEntry(\''+escapeJsAttr(e.id)+'\', \'reports\')" title="Editar lançamento">&#9998; Editar</button>' +
+        '<button class="rep-entry-btn del" onclick="deleteEntry(\''+escapeJsAttr(e.id)+'\', \'reports\')" title="Excluir lançamento">&#10005;</button>' +
       '</div>' +
     '</div>';
   }).join('');
