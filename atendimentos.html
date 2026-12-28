@@ -9758,6 +9758,7 @@ function openPatientFinancial(patientId, keepFilters){
       '</div>' +
 
       '<div id="pFinForecastBox" style="margin-bottom:12px;"></div>' +
+      '<div id="pFinCancelMetricsBox" style="margin-bottom:12px;"></div>' +
 
       '<div class="rep-section-title">Sessões do Período (Realizadas & Previstas)</div>' +
       '<div id="pFinSessionsList" style="max-height:240px;overflow-y:auto;border:1px solid var(--line);border-radius:var(--radius-sm);padding:8px;background:var(--surface);"></div>' +
@@ -9931,6 +9932,11 @@ function renderPatientFinancialDetails(patientId){
         '</div>' +
       '</div>' +
     '</div>';
+  }
+
+  var cancBox = document.getElementById('pFinCancelMetricsBox');
+  if(cancBox && typeof renderPatientCancellationSummaryBox === 'function'){
+    cancBox.innerHTML = renderPatientCancellationSummaryBox(p);
   }
 
   var listContainer = document.getElementById('pFinSessionsList');
@@ -14576,7 +14582,11 @@ function renderReportBody(){
     }
   }
 
-  bodyEl.innerHTML = kpis + vacExplanationHtml + forecastPanelHtml + barsHtml + ticketMesHtml + top + metodosHtml + cal;
+  var cancelMetricsHtml = (typeof renderReportCancellationMetricsHtml === 'function')
+    ? renderReportCancellationMetricsHtml(reportYear, repMonthFilter, hidden, maskTxt)
+    : '';
+
+  bodyEl.innerHTML = kpis + vacExplanationHtml + forecastPanelHtml + barsHtml + ticketMesHtml + top + cancelMetricsHtml + metodosHtml + cal;
   renderWorkCalendar();
 }
 
@@ -16884,7 +16894,7 @@ function renderTransitionCardBetweenSchedules(prevSc, nextSc, canceledBetween, r
           '<div style="flex:1;min-width:210px;">' +
             '🚨 <strong>Alerta de Tempo de Chegada (' + minToTimeStr(prevEndMin) + ' &rarr; ' + escapeHtml(nextSc.hora) + '):</strong><br>' +
             'O trajeto de <strong>' + escapeHtml(prevDisp) + '</strong> até <strong>' + escapeHtml(nextDisp) + '</strong> leva <strong>' + driveDirectMin + ' min de carro (' + fuelDirect.km + ' km)</strong>, mas você tem apenas <strong>' + Math.max(0, gapMin) + ' min</strong> de janela (máximo seguro para este intervalo: <strong>' + (gapMin === 10 ? '8 a 9 min' : (maxSafeDriveMin + ' min')) + '</strong>).' +
-            '<div style="font-size:11px;margin-top:4px;font-weight:700;">💡 Chegada estimada às ~' + minToTimeStr(arrivalMin) + '. Recomendado remarcar ' + escapeHtml(nextDisp) + ' para pelo menos ' + suggestedTimeStr + '.</div>' +
+            '<div style="font-size:11px;margin-top:4px;font-weight:700;">💡 Chegada estimada às ~' + minToTimeStr(arrivalMin) + '. Recomendado reagendar ' + escapeHtml(nextDisp) + ' para pelo menos ' + suggestedTimeStr + '.</div>' +
           '</div>' +
           '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
             '<button type="button" class="rep-entry-btn" style="background:#fff;border-color:var(--err);color:var(--err);" onclick="quickAdjustScheduleTime(\''+nextSc.id+'\', \''+suggestedTimeStr+'\')">🕒 Ajustar p/ ' + suggestedTimeStr + '</button>' +
@@ -16981,20 +16991,313 @@ async function quickAdjustScheduleTime(schedId, newTimeStr){
   }catch(e){}
 }
 
-async function cancelScheduleStatus(id){
+/* ---------- Cancelamentos com Motivo Opcional e Métricas (Mês / Ano) ---------- */
+var CANCEL_REASON_PREFIX = '[Cancelamento] ';
+var CANCEL_QUICK_REASONS = [
+  'Imprevisto pessoal',
+  'Indisposição / Saúde',
+  'Viagem',
+  'Conflito de horário',
+  'Sem aviso prévio'
+];
+
+function extractCancellationReason(sc){
+  if(!sc) return '';
+  if(sc.cancelReason && String(sc.cancelReason).trim()) return String(sc.cancelReason).trim();
+  var obs = String(sc.observacao || '').trim();
+  if(!obs) return '';
+  var idx = obs.indexOf(CANCEL_REASON_PREFIX);
+  if(idx === -1) return '';
+  var rest = obs.slice(idx + CANCEL_REASON_PREFIX.length);
+  var sep = rest.indexOf(' | ');
+  return (sep > -1 ? rest.slice(0, sep) : rest).trim();
+}
+
+function stripCancellationReasonFromObs(obs){
+  var s = String(obs || '').trim();
+  if(!s) return '';
+  if(s.indexOf(CANCEL_REASON_PREFIX) !== 0) return s;
+  var sep = s.indexOf(' | ');
+  return sep > -1 ? s.slice(sep + 3).trim() : '';
+}
+
+function attachCancellationReasonToObs(obs, reason){
+  var base = stripCancellationReasonFromObs(obs);
+  var clean = String(reason || '').trim();
+  if(!clean) return base;
+  return base ? (CANCEL_REASON_PREFIX + clean + ' | ' + base) : (CANCEL_REASON_PREFIX + clean);
+}
+
+function getAllCanceledSchedules(){
+  return (schedules || []).filter(function(sc){
+    if(!sc || sc.status !== 'Cancelado') return false;
+    if(typeof isBlockSchedule === 'function' && isBlockSchedule(sc)) return false;
+    if(sc.pacienteId === '__BLOQUEIO__') return false;
+    return true;
+  });
+}
+
+function getPatientCancellationStats(patientOrName, refYear, refMonth){
+  var now = new Date();
+  var y = (typeof refYear === 'number' && !isNaN(refYear)) ? refYear : now.getFullYear();
+  var m = (typeof refMonth === 'number' && !isNaN(refMonth)) ? refMonth : now.getMonth();
+  var pObj = (patientOrName && typeof patientOrName === 'object')
+    ? patientOrName
+    : (typeof findPatientByName === 'function' ? findPatientByName(patientOrName) : null);
+  var fallbackNorm = (typeof patientOrName === 'string') ? normName(patientOrName) : '';
+
+  var allPat = getAllCanceledSchedules().filter(function(sc){
+    if(pObj){
+      if(sc.pacienteId && pObj.id && sc.pacienteId === pObj.id) return true;
+      if(typeof scheduleMatchesPatient === 'function' && scheduleMatchesPatient(sc, pObj)) return true;
+      return false;
+    }
+    return fallbackNorm && normName(sc.pacienteNome || '') === fallbackNorm;
+  }).sort(function(a, b){
+    return (String(b.data || '') + ' ' + String(b.hora || '')).localeCompare(String(a.data || '') + ' ' + String(a.hora || ''));
+  });
+
+  var yearItems = [];
+  var monthItems = [];
+  allPat.forEach(function(sc){
+    var d = new Date(String(sc.data || '') + 'T12:00:00');
+    if(isNaN(d.getTime())) return;
+    if(d.getFullYear() === y){
+      yearItems.push(sc);
+      if(d.getMonth() === m) monthItems.push(sc);
+    }
+  });
+
+  return {
+    year: y,
+    month: m,
+    monthCount: monthItems.length,
+    yearCount: yearItems.length,
+    totalCount: allPat.length,
+    monthItems: monthItems,
+    yearItems: yearItems,
+    allItems: allPat
+  };
+}
+
+function renderPatientCancellationSummaryBox(p){
+  if(!p) return '';
+  var refY = (typeof pFinSelectedYear === 'number' && !isNaN(pFinSelectedYear)) ? pFinSelectedYear : new Date().getFullYear();
+  var refM = (typeof pFinSelectedMonth === 'number' && !isNaN(pFinSelectedMonth)) ? pFinSelectedMonth : new Date().getMonth();
+  var stats = getPatientCancellationStats(p, refY, refM);
+  var monthsFull = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  var pillBg = stats.yearCount > 0 ? '#fef3c7' : 'var(--bg)';
+  var pillBorder = stats.yearCount > 0 ? '#fcd34d' : 'var(--line)';
+  var pillColor = stats.yearCount > 0 ? '#92400e' : 'var(--ink-soft)';
+
+  var listHtml = '';
+  if(stats.yearItems.length > 0){
+    listHtml = '<div style="margin-top:8px;display:flex;flex-direction:column;gap:4px;max-height:110px;overflow-y:auto;">' +
+      stats.yearItems.slice(0, 8).map(function(sc){
+        var rsn = extractCancellationReason(sc);
+        return '<div style="font-size:11.5px;color:#78350f;background:rgba(255,255,255,0.85);padding:5px 8px;border-radius:6px;border:1px solid #fde68a;">' +
+          '<strong>' + formatDateBR(sc.data) + (sc.hora ? ' · ' + escapeHtml(sc.hora) : '') + '</strong>' +
+          (rsn ? (' — ' + escapeHtml(rsn)) : ' — <span style="opacity:0.75;">Sem motivo informado</span>') +
+        '</div>';
+      }).join('') +
+    '</div>';
+  }
+
+  return '<div style="padding:10px 12px;background:' + pillBg + ';border:1px solid ' + pillBorder + ';border-radius:var(--radius-sm);">' +
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:' + pillColor + ';">' +
+      '<strong>📉 Cancelamentos registrados</strong>' +
+      '<span><strong>' + stats.monthCount + '</strong> em ' + monthsFull[refM] + ' · <strong>' + stats.yearCount + '</strong> em ' + refY + '</span>' +
+    '</div>' +
+    listHtml +
+  '</div>';
+}
+
+function renderReportCancellationMetricsHtml(year, monthFilter, hidden, maskTxt){
+  var mesesLongos = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  var allYearCancs = getAllCanceledSchedules().filter(function(sc){
+    var d = new Date(String(sc.data || '') + 'T12:00:00');
+    return !isNaN(d.getTime()) && d.getFullYear() === year;
+  });
+
+  var isMonth = (monthFilter !== 'all' && monthFilter !== undefined && monthFilter !== null && monthFilter !== '');
+  var mIdx = isMonth ? parseInt(monthFilter, 10) : new Date().getMonth();
+  var periodCancs = isMonth
+    ? allYearCancs.filter(function(sc){ return new Date(String(sc.data || '') + 'T12:00:00').getMonth() === mIdx; })
+    : allYearCancs;
+
+  var periodLostVal = 0;
+  var byPatient = {};
+  var ensurePat = function(sc){
+    var pObj = getSchedulePatientObj(sc);
+    var disp = getSchedulePatientDisplayName(sc);
+    var key = (pObj && pObj.id) ? ('id:' + pObj.id) : ('nm:' + normName(disp));
+    if(!byPatient[key]){
+      byPatient[key] = {
+        key: key,
+        name: disp,
+        patient: pObj,
+        cor: (typeof getPatientColor === 'function') ? getPatientColor(pObj) : '',
+        monthCount: 0,
+        yearCount: 0,
+        periodItems: [],
+        periodVal: 0
+      };
+    }
+    return byPatient[key];
+  };
+
+  allYearCancs.forEach(function(sc){
+    var entry = ensurePat(sc);
+    entry.yearCount += 1;
+    var scM = new Date(String(sc.data || '') + 'T12:00:00').getMonth();
+    if(scM === mIdx) entry.monthCount += 1;
+  });
+
+  periodCancs.forEach(function(sc){
+    var entry = ensurePat(sc);
+    var v = (typeof getScheduleEffectiveValor === 'function') ? getScheduleEffectiveValor(sc) : parseValor(sc.valor);
+    periodLostVal += v;
+    entry.periodVal += v;
+    entry.periodItems.push(sc);
+  });
+
+  var activePatients = Object.keys(byPatient).map(function(k){ return byPatient[k]; }).filter(function(item){
+    return isMonth ? item.periodItems.length > 0 : item.yearCount > 0;
+  }).sort(function(a, b){
+    if(b.periodItems.length !== a.periodItems.length) return b.periodItems.length - a.periodItems.length;
+    if(b.yearCount !== a.yearCount) return b.yearCount - a.yearCount;
+    return a.name.localeCompare(b.name, 'pt-BR');
+  });
+
+  var periodLabel = isMonth ? (mesesLongos[mIdx] + '/' + year) : ('Ano de ' + year);
+
+  var rowsHtml = '';
+  if(activePatients.length === 0){
+    rowsHtml = '<div style="font-size:12px;color:var(--ink-soft);padding:8px 2px;text-align:center;">Nenhum cancelamento registrado em <strong>' + escapeHtml(periodLabel) + '</strong>.</div>';
+  } else {
+    rowsHtml = activePatients.map(function(item){
+      var sortedItems = item.periodItems.slice().sort(function(a, b){
+        return (String(b.data || '') + ' ' + String(b.hora || '')).localeCompare(String(a.data || '') + ' ' + String(a.hora || ''));
+      });
+      var itemsList = sortedItems.map(function(sc){
+        var rsn = extractCancellationReason(sc);
+        return '<div style="font-size:11.5px;color:var(--ink-soft);padding:3px 0 3px 10px;border-left:2px solid #fcd34d;margin-top:3px;">' +
+          '<strong style="color:var(--ink);">' + formatDateBR(sc.data) + (sc.hora ? ' · ' + escapeHtml(sc.hora) : '') + '</strong>' +
+          (rsn ? (' — ' + escapeHtml(rsn)) : ' — <span style="font-style:italic;">Sem motivo informado</span>') +
+        '</div>';
+      }).join('');
+
+      var dotHtml = (typeof renderPatientColorDot === 'function') ? renderPatientColorDot(item.cor) : '';
+      return '<div style="padding:8px 0;border-bottom:1px solid var(--line);">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+          '<div style="font-weight:700;font-size:13px;color:var(--ink);">' + dotHtml + escapeHtml(item.name) + '</div>' +
+          '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">' +
+            '<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;">' + item.monthCount + ' em ' + mesesLongos[mIdx].slice(0, 3) + '</span>' +
+            '<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--bg);color:var(--ink);border:1px solid var(--line-strong);">' + item.yearCount + ' em ' + year + '</span>' +
+          '</div>' +
+        '</div>' +
+        itemsList +
+      '</div>';
+    }).join('');
+  }
+
+  return '<div class="rep-section-title" style="display:flex;align-items:center;justify-content:space-between;">' +
+      '<span>📉 Métricas de Cancelamentos (' + escapeHtml(periodLabel) + ')</span>' +
+      '<span style="font-size:10.5px;font-weight:600;color:#92400e;">' + periodCancs.length + ' no período · ' + allYearCancs.length + ' no ano</span>' +
+    '</div>' +
+    '<div class="card" style="padding:12px 14px;margin-bottom:14px;border-left:4px solid var(--accent);">' +
+      '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px;text-align:center;">' +
+        '<div style="background:var(--bg);padding:8px 6px;border-radius:var(--radius-xs);border:1px solid var(--line);">' +
+          '<div style="font-size:10px;font-weight:700;color:var(--ink-soft);text-transform:uppercase;">' + (isMonth ? 'No Mês' : 'No Ano') + '</div>' +
+          '<div style="font-size:17px;font-weight:800;color:#b45309;font-family:\'IBM Plex Mono\',monospace;">' + periodCancs.length + '</div>' +
+        '</div>' +
+        '<div style="background:var(--bg);padding:8px 6px;border-radius:var(--radius-xs);border:1px solid var(--line);">' +
+          '<div style="font-size:10px;font-weight:700;color:var(--ink-soft);text-transform:uppercase;">Total ' + year + '</div>' +
+          '<div style="font-size:17px;font-weight:800;color:var(--ink);font-family:\'IBM Plex Mono\',monospace;">' + allYearCancs.length + '</div>' +
+        '</div>' +
+        '<div style="background:var(--bg);padding:8px 6px;border-radius:var(--radius-xs);border:1px solid var(--line);">' +
+          '<div style="font-size:10px;font-weight:700;color:var(--ink-soft);text-transform:uppercase;">Valor Estimado</div>' +
+          '<div style="font-size:13px;font-weight:800;color:var(--accent-ink);font-family:\'IBM Plex Mono\',monospace;margin-top:3px;">' + (hidden ? maskTxt : formatMoney(periodLostVal)) + '</div>' +
+        '</div>' +
+      '</div>' +
+      rowsHtml +
+    '</div>';
+}
+
+function setQuickCancelReason(txt){
+  var inp = document.getElementById('cancelScheduleReasonInput');
+  if(!inp) return;
+  inp.value = txt || '';
+  inp.focus();
+}
+
+function openCancelScheduleModal(id){
+  var sc = schedules.find(function(x){ return x.id === id; });
+  if(!sc) return;
+  var pObj = getSchedulePatientObj(sc);
+  var dispName = getSchedulePatientDisplayName(sc);
+  var patCor = (typeof getPatientColor === 'function') ? getPatientColor(pObj) : '';
+  var scDate = new Date(String(sc.data || '') + 'T12:00:00');
+  var refY = !isNaN(scDate.getTime()) ? scDate.getFullYear() : new Date().getFullYear();
+  var refM = !isNaN(scDate.getTime()) ? scDate.getMonth() : new Date().getMonth();
+  var stats = getPatientCancellationStats(pObj || dispName, refY, refM);
+  var mesesLongos = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+
+  var chipsHtml = CANCEL_QUICK_REASONS.map(function(r){
+    return '<button type="button" class="btn small ghost" style="width:auto;padding:4px 9px;font-size:11px;" onclick="setQuickCancelReason(\'' + escapeJsAttr(r) + '\')">' + escapeHtml(r) + '</button>';
+  }).join('');
+
+  var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
+    '<div class="modal" style="max-width:460px;">' +
+      '<div class="grabber"></div>' +
+      '<h2>✕ Cancelar Atendimento</h2>' +
+      '<p style="font-size:12.5px;color:var(--ink-soft);margin:4px 0 12px;line-height:1.45;">' +
+        'O atendimento de <strong>' + ((typeof renderPatientColorDot === 'function') ? renderPatientColorDot(patCor) : '') + escapeHtml(dispName) + '</strong> em <strong>' + formatDateBR(sc.data) + (sc.hora ? ' às ' + escapeHtml(sc.hora) : '') + '</strong> será marcado como <strong>Cancelado</strong>, registrado nas métricas financeiras e removido do Google Agenda.' +
+      '</p>' +
+      '<div style="padding:9px 12px;margin-bottom:12px;background:#fffbeb;border:1px solid #fcd34d;border-radius:var(--radius-xs);font-size:12px;color:#92400e;">' +
+        '📉 Histórico deste paciente: <strong>' + stats.monthCount + '</strong> cancelamento(s) em ' + mesesLongos[refM] + ' · <strong>' + stats.yearCount + '</strong> em ' + refY + '.' +
+      '</div>' +
+      '<label for="cancelScheduleReasonInput">Motivo do cancelamento (opcional)</label>' +
+      '<div style="display:flex;gap:5px;flex-wrap:wrap;margin:6px 0 8px;">' + chipsHtml + '</div>' +
+      '<textarea id="cancelScheduleReasonInput" rows="2" placeholder="Ex.: Paciente com imprevisto familiar, reagendaremos na próxima semana... (pode deixar em branco)"></textarea>' +
+      '<div class="btn-row" style="margin-top:14px;">' +
+        '<button type="button" class="btn ghost" onclick="closeModal()">Voltar</button>' +
+        '<button type="button" class="btn accent" style="flex:1;" onclick="submitCancelScheduleModal(\'' + escapeJsAttr(sc.id) + '\')">✕ Confirmar Cancelamento</button>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+  openModal(html);
+}
+
+async function submitCancelScheduleModal(id){
+  var inp = document.getElementById('cancelScheduleReasonInput');
+  var reason = inp ? inp.value.trim() : '';
+  closeModal();
+  await cancelScheduleStatus(id, reason, true);
+}
+
+async function cancelScheduleStatus(id, reasonOpt, skipConfirm){
   var sc = schedules.find(function(x){ return x.id === id; });
   if(!sc) return;
   var dispName = getSchedulePatientDisplayName(sc);
-  if(!confirm('Marcar o atendimento de ' + dispName + ' em ' + formatDateBR(sc.data) + (sc.hora ? ' às ' + sc.hora : '') + ' como CANCELADO?\n\nO evento será removido do Google Agenda e o aplicativo recalculará automaticamente a rota e a janela entre os outros pacientes do dia.')) return;
+  if(!skipConfirm){
+    if(!confirm('Marcar o atendimento de ' + dispName + ' em ' + formatDateBR(sc.data) + (sc.hora ? ' às ' + sc.hora : '') + ' como CANCELADO?\n\nO evento será removido do Google Agenda e o cancelamento entrará nas métricas do paciente.')) return;
+  }
 
   var prevEventId = sc.calendarEventId || '';
+  var cleanReason = String(reasonOpt || '').trim();
   sc.status = 'Cancelado';
+  sc.cancelReason = cleanReason;
+  sc.observacao = attachCancellationReasonToObs(sc.observacao, cleanReason);
   sc.calendarEventId = '';
   saveLocalSchedules();
   renderAgendaTab();
   renderList();
   renderPatientsTab();
-  showToast('Atendimento marcado como Cancelado. Rota do dia recalculada!', 'ok');
+  if(typeof currentTab !== 'undefined' && currentTab === 'financeiro' && typeof renderReportBody === 'function'){
+    renderReportBody();
+  }
+  showToast('Atendimento cancelado e registrado nas métricas!', 'ok');
 
   if(prevEventId){
     deleteDirectGCalEvent(prevEventId);
@@ -17002,13 +17305,15 @@ async function cancelScheduleStatus(id){
 
   try{
     var pObj = getSchedulePatientObj(sc);
-    await postAction(Object.assign({
+    await postAction(Object.assign({}, sc, {
       action: 'update_schedule',
+      status: 'Cancelado',
+      observacao: sc.observacao,
+      calendarEventId: prevEventId,
       pacienteDisplay: dispName,
       telefone: pObj ? (pObj.telefone || '') : '',
-      endereco: getPatientFullAddress(pObj),
-      calendarEventId: prevEventId
-    }, sc));
+      endereco: getPatientFullAddress(pObj)
+    }));
   }catch(e){
     console.warn('Aviso ao sincronizar cancelamento na planilha:', e);
   }
@@ -17018,10 +17323,15 @@ async function reactivateScheduleStatus(id){
   var sc = schedules.find(function(x){ return x.id === id; });
   if(!sc) return;
   sc.status = 'Agendado';
+  sc.cancelReason = '';
+  sc.observacao = stripCancellationReasonFromObs(sc.observacao);
   saveLocalSchedules();
   renderAgendaTab();
   renderList();
   renderPatientsTab();
+  if(typeof currentTab !== 'undefined' && currentTab === 'financeiro' && typeof renderReportBody === 'function'){
+    renderReportBody();
+  }
   showToast('Agendamento reativado!', 'ok');
 
   createDirectGCalEvent(sc).then(function(evId){
@@ -18642,12 +18952,13 @@ function renderAgendaTab(){
       '</div>';
     } else if(st === 'Agendado'){
       actionsHtml = '<div class="sched-actions">' +
-        '<button type="button" class="sched-btn-checkin" onclick="completeScheduleCheckin(\''+sc.id+'\')">✓ Fazer Check-in</button>' +
+        '<button type="button" class="sched-btn-checkin" onclick="completeScheduleCheckin(\''+escapeJsAttr(sc.id)+'\')">✓ Fazer Check-in</button>' +
         '<div class="sched-actions-row">' +
-          '<button class="btn small accent" onclick="openNewEvolution(\''+evoPatId+'\', \''+(sc.data||'')+'\', \''+(sc.hora||'')+'\')" title="Lançar evolução clínica deste paciente">🩺 Evolução</button>' +
-          '<button class="btn small ghost" onclick="openEditScheduleModal(\''+sc.id+'\')">✎ Remarcar</button>' +
-          '<button class="btn small ghost" onclick="openScheduleInGCalUrl(\''+sc.id+'\')" title="Abrir diretamente no aplicativo Google Agenda">📅 Agenda</button>' +
-          '<button class="btn small danger" onclick="cancelScheduleStatus(\''+sc.id+'\')" title="Marcar como Cancelado e recalcular rota do dia">✕ Cancelar</button>' +
+          '<button class="btn small accent" onclick="openNewEvolution(\''+escapeJsAttr(evoPatId)+'\', \''+escapeJsAttr(sc.data||'')+'\', \''+escapeJsAttr(sc.hora||'')+'\')" title="Lançar evolução clínica deste paciente">🩺 Evolução</button>' +
+          '<button class="btn small ghost" onclick="openScheduleInGCalUrl(\''+escapeJsAttr(sc.id)+'\')" title="Abrir diretamente no aplicativo Google Agenda">📅 Google Agenda</button>' +
+          '<button class="btn small ghost" onclick="openEditScheduleModal(\''+escapeJsAttr(sc.id)+'\')">✎ Reagendar</button>' +
+          '<button class="btn small accent" onclick="openCancelScheduleModal(\''+escapeJsAttr(sc.id)+'\')" title="Cancelar atendimento (registra nas métricas e recalcula a rota)">✕ Cancelar</button>' +
+          '<button class="btn small danger" onclick="deleteSchedule(\''+escapeJsAttr(sc.id)+'\')" title="Excluir agendamento por erro de cadastro (não conta nas métricas de cancelamento)">🗑 Excluir</button>' +
         '</div>' +
       '</div>';
     } else if(st === 'Cancelado'){
@@ -20511,7 +20822,7 @@ function openEditScheduleModal(id){
         '<input type="radio" name="editSchedScope" value="custom" onchange="onEditSchedScopeChange()">' +
         '<div>' +
           '<div class="resched-scope-lbl">Selecionar sessões em bloco manualmente</div>' +
-          '<div class="resched-scope-sub">Escolha exatamente quais sessões futuras remarcar junto.</div>' +
+          '<div class="resched-scope-sub">Escolha exatamente quais sessões futuras reagendar junto.</div>' +
         '</div>' +
       '</label>' +
       '<div id="reschedCustomWrap" class="hidden">' +
@@ -20531,7 +20842,7 @@ function openEditScheduleModal(id){
   var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
     '<div class="modal">' +
       '<div class="grabber"></div>' +
-      '<h2>&#9998; Remarcar / Editar Agendamento</h2>' +
+      '<h2>&#9998; Reagendar / Editar Agendamento</h2>' +
       '<p style="font-size:12.5px;color:var(--ink-soft);margin-bottom:12px;">Paciente: <strong>' + escapeHtml(dispName) + '</strong></p>' +
 
       '<div class="row-2">' +
@@ -20564,7 +20875,7 @@ function openEditScheduleModal(id){
       '</select>' +
 
       '<label>Observação</label>' +
-      '<input id="editSchedObs" type="text" value="' + escapeHtml(sc.observacao || '') + '" placeholder="Ex: Remarcado a pedido do paciente" oninput="updateEditSchedPreview()">' +
+      '<input id="editSchedObs" type="text" value="' + escapeHtml(sc.observacao || '') + '" placeholder="Ex: Reagendado a pedido do paciente" oninput="updateEditSchedPreview()">' +
 
       scopeBoxHtml +
 
@@ -20632,7 +20943,7 @@ function updateEditSchedPreview(){
   var totalCount = 1 + futureIds.length;
   var btn = document.getElementById('editSchedSaveBtn');
   if(btn){
-    btn.textContent = totalCount > 1 ? ('Remarcar ' + totalCount + ' sessões') : 'Salvar Alterações';
+    btn.textContent = totalCount > 1 ? ('Reagendar ' + totalCount + ' sessões') : 'Salvar Alterações';
   }
   var prevEl = document.getElementById('reschedPreviewBox');
   if(!prevEl) return;
@@ -20707,7 +21018,7 @@ async function submitEditSchedule(id){
   renderAgendaTab();
   renderList();
   renderPatientsTab();
-  showToast(updatedList.length > 1 ? (updatedList.length + ' agendamentos remarcados!') : 'Agendamento atualizado!', 'ok');
+  showToast(updatedList.length > 1 ? (updatedList.length + ' agendamentos reagendados!') : 'Agendamento atualizado!', 'ok');
 
   var gcalToken = obterGoogleCalendarTokenSalvo();
   var failedSync = 0;
@@ -20748,7 +21059,7 @@ async function deleteSchedule(id){
   if(!sc) return;
 
   var dispName = getSchedulePatientDisplayName(sc);
-  if(!confirm('Cancelar e remover o agendamento de ' + dispName + ' em ' + formatDateBR(sc.data) + (sc.hora ? ' às ' + sc.hora : '') + '?\n\nO evento também será removido automaticamente do Google Agenda.')) return;
+  if(!confirm('Excluir definitivamente o agendamento de ' + dispName + ' em ' + formatDateBR(sc.data) + (sc.hora ? ' às ' + sc.hora : '') + '?\n\nUse Excluir para remover um cadastro feito por engano. Esta ação remove o registro da agenda (e do Google Agenda) e NÃO contabiliza nas métricas de cancelamento.')) return;
 
   var prevEventId = sc.calendarEventId || '';
   var idx = schedules.findIndex(function(x){ return x.id === id; });
@@ -20757,7 +21068,10 @@ async function deleteSchedule(id){
   renderAgendaTab();
   renderList();
   renderPatientsTab();
-  showToast('Agendamento removido.', 'ok');
+  if(typeof currentTab !== 'undefined' && currentTab === 'financeiro' && typeof renderReportBody === 'function'){
+    renderReportBody();
+  }
+  showToast('Agendamento excluído.', 'ok');
 
   if(prevEventId){
     deleteDirectGCalEvent(prevEventId);

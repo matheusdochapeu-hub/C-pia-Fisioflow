@@ -8,8 +8,8 @@ Este documento registra de forma definitiva a arquitetura, regras de negócio ap
 - **Repositório:** `matheusdochapeu-hub/C-pia-Fisioflow` (Branch: `main`)
 - **PWA & Front-End:** Single Page Application (SPA) em HTML5/Vanilla JavaScript + CSS moderno (alta performance em dispositivos móveis).
 - **Back-End / API:** Google Apps Script (`Code.gs`) integrado ao Google Sheets com arquitetura multi-tenant.
-- **Service Worker:** `fisioflow-v105` (`sw.js`).
-- **Suíte de Testes:** Node.js native test runner (`node --test test/*.test.js`) com 100% de aprovação (197 testes / 48 suítes).
+- **Service Worker:** `fisioflow-v106` (`sw.js`).
+- **Suíte de Testes:** Node.js native test runner (`node --test test/*.test.js`) com 100% de aprovação (201 testes / 49 suítes).
 
 ---
 
@@ -295,3 +295,17 @@ A interface é composta por 5 abas com proporção uniforme de 20%, sem quebra d
 
 ### Validação
 - `node --test test/*.test.js`: **197 testes / 48 suítes, 0 falhas** (incluindo novo `test/patient_colors.test.js` cobrindo Free 6 cores, bloqueio das 18 cores Premium, Premium 24 cores, propagação em todas as abas e payload do Drive).
+
+---
+
+## [2026-12-28 20:06] - Reagendar, Cancelar (mostarda + métricas + motivo opcional) e Excluir (`v106`)
+
+### Alterações replicadas de `fisioflow` (`e40674e`) / `matheus-app-fisioterapia` (`672ebe4`)
+- **Reagendar:** rótulos `Remarcar` / `Remarcado` renomeados para `Reagendar` / `Reagendado` (botão, modal `Reagendar / Editar Agendamento`, preview em lote e alerta de deslocamento). Reagendamento em bloco segue protegido por `batch_reschedule` (Premium).
+- **Ordem e cores dos botões no card `Agendado`:** `🩺 Evolução`, `📅 Google Agenda`, `✎ Reagendar`, `✕ Cancelar` (`btn small accent` — mostarda, abre `openCancelScheduleModal`) e `🗑 Excluir` (`btn small danger` — vermelho, chama `deleteSchedule` com confirmação explícita).
+- **Cancelamento com motivo opcional e métricas:** modal `openCancelScheduleModal` com chips rápidos (`CANCEL_QUICK_REASONS`), texto opcional salvo em `observacao` (`[Cancelamento] ...`), remoção no Google Agenda, e restauração limpa em `reactivateScheduleStatus`.
+- **Métricas de cancelamento (mês/ano):** exibidas no Financeiro do paciente (`#pFinCancelMetricsBox` via `renderPatientCancellationSummaryBox`) e no Relatório Financeiro (`renderReportCancellationMetricsHtml`). Exclusão por erro (`deleteSchedule`) não entra nas métricas.
+- **Service Worker:** `CACHE_VERSION` atualizado para `fisioflow-v106`.
+
+### Validação
+- `node --test test/*.test.js`: **201 testes / 49 suítes, 0 falhas** (inclui novo `test/cancellation_metrics.test.js`).
