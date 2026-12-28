@@ -1274,7 +1274,7 @@ describe('Transparência e Sincronização Google Agenda (v33)', () => {
     assert.equal(res3.sheetId, 'sheet_abc_456');
   });
 
-  test('botões de apoio (café, feedback, lgpd) existem apenas no rodapé inferior e não no topo/setup', () => {
+  test('botões de rodapé (Planos Pró, feedback, lgpd) existem no rodapé sem botão Me pague um café', () => {
     const htmlAtend = fs.readFileSync(path.join(__dirname, '..', 'atendimentos.html'), 'utf8');
     const setupIndex = htmlAtend.indexOf('id="setupScreen"');
     const mainScreenIndex = htmlAtend.indexOf('id="mainScreen"');
@@ -1282,8 +1282,12 @@ describe('Transparência e Sincronização Google Agenda (v33)', () => {
     assert.equal(setupHtml.includes('openPixModal()'), false, 'openPixModal não deve estar no setup/topo');
     assert.equal(setupHtml.includes('openFeedbackModal()'), false, 'openFeedbackModal não deve estar no setup/topo');
     const footerIndex = htmlAtend.indexOf('<footer');
-    const footerHtml = htmlAtend.substring(footerIndex);
-    assert.ok(footerHtml.includes('openPixModal()'), 'openPixModal deve estar presente no rodapé');
+    const footerEndIndex = htmlAtend.indexOf('</footer>', footerIndex);
+    const footerHtml = htmlAtend.substring(footerIndex, footerEndIndex > footerIndex ? footerEndIndex + '</footer>'.length : undefined);
+    assert.equal(footerHtml.includes('openPixModal()'), false, 'botão Me pague um café (openPixModal) não deve estar presente no rodapé');
+    assert.equal(footerHtml.includes('Me pague um café'), false, 'texto Me pague um café não deve estar no rodapé');
+    assert.ok(footerHtml.includes('Planos Pró'), 'botão Planos Pró deve estar presente no rodapé');
+    assert.ok(footerHtml.includes('FisioFlow · Gestão para Fisioterapeutas'), 'tagline atualizada deve estar presente no rodapé');
     assert.ok(footerHtml.includes('openFeedbackModal()'), 'openFeedbackModal deve estar presente no rodapé');
     assert.ok(footerHtml.includes('openLgpdModal()'), 'openLgpdModal deve estar presente no rodapé');
   });

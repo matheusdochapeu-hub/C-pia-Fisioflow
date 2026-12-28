@@ -1314,6 +1314,29 @@
   }
   .btn-header-feedback:hover { background: var(--primary-soft); transform: translateY(-2px); }
 
+  .btn-footer-pro {
+    background: #b5542e;
+    color: #1a0d07 !important;
+    border: 1px solid #8f3f20;
+    min-height: 34px;
+    padding: 5px 14px;
+    border-radius: 999px;
+    font-weight: 800;
+    font-size: 0.78rem;
+    font-family: inherit;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    box-shadow: var(--shadow-soft);
+    transition: all 0.15s;
+    white-space: nowrap;
+    text-decoration: none;
+    flex-shrink: 0;
+  }
+  .btn-footer-pro:hover { background: #c6623a; color: #120905 !important; transform: translateY(-2px); }
+
   .btn-header-lgpd {
     background: var(--surface);
     color: #0369a1;
@@ -3447,15 +3470,14 @@
     <!-- Fecha tabsCarouselViewport -->
     </div>
 
-    <!-- Rodapé FisioFlow: Plano, Feedback, Privacidade e Apoio -->
+    <!-- Rodapé FisioFlow: Planos, Feedback e Privacidade -->
     <footer style="margin: 40px 0 28px; text-align: center; color: var(--ink-soft); font-size: 12px; border-top: 1px solid var(--line); padding-top: 20px;">
       <div style="display:flex; justify-content:center; gap:10px; margin-bottom:12px; flex-wrap:wrap;">
-        <button id="footerProBtn" class="btn-header-feedback" type="button" onclick="openUpgradeProModal('footer')" style="background:#b5542e;">⭐ Planos Free &amp; Pro</button>
-        <button id="footerPixBtn" class="btn-header-pix" type="button" onclick="openPixModal()">☕ Me pague um café</button>
+        <button id="footerProBtn" class="btn-footer-pro" type="button" onclick="openUpgradeProModal('footer')">⭐ Planos Pró</button>
         <button class="btn-header-feedback" type="button" onclick="openFeedbackModal()">💬 Fale com o desenvolvedor</button>
         <button class="btn-header-lgpd" type="button" onclick="openLgpdModal()">🔒 Termos &amp; LGPD</button>
       </div>
-      <div style="font-weight:600;color:var(--ink);">FisioFlow · Gestão clínica para fisioterapia (Free &amp; Pro)</div>
+      <div style="font-weight:600;color:var(--ink);">FisioFlow · Gestão para Fisioterapeutas</div>
     </footer>
 
   </div>
