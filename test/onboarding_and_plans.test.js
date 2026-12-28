@@ -1033,7 +1033,7 @@ test('Frontend: upload de anexo grava DriveFileId e recria a pasta se o ID estiv
   assert.ok(htmlSource.includes('uploadType=multipart'));
 });
 
-test('Frontend: matriz exata Free (10 ativos + recursos liberados) vs Premium (15 itens), Modo Dev e Play Store', () => {
+test('Frontend: matriz exata Free (10 ativos + recursos liberados) vs Premium (16 itens), Modo Dev e Play Store', () => {
   const patients10 = Array.from({ length: 10 }, (_, idx) => ({ id: String(idx + 1), arquivado: 'Não' }));
   let devOverrideVal = '';
   const scope = {
@@ -1049,7 +1049,7 @@ test('Frontend: matriz exata Free (10 ativos + recursos liberados) vs Premium (1
       batch_reschedule: {}, routes_assistant: {}, editable_shortcuts: {},
       vital_signs_chart: {}, single_evolution_pdf: {}, batch_payment: {},
       batch_price_adjust: {}, financial_reports_full: {}, pdf_editor: {},
-      default_tab_custom: {}
+      default_tab_custom: {}, patient_color_palette_full: {}
     },
     CENTRAL_ACCOUNT_ACTIONS: [
       'register_user', 'update_pin', 'delete_account',
@@ -1072,12 +1072,13 @@ test('Frontend: matriz exata Free (10 ativos + recursos liberados) vs Premium (1
     vm.runInContext(htmlSource.slice(m.index, idx), scope);
   });
 
-  // Plano Free com 10 ativos: bloqueia 11º paciente e os 15 recursos exclusivos Premium
+  // Plano Free com 10 ativos: bloqueia 11º paciente e os 16 recursos exclusivos Premium
   assert.equal(scope.getActivePlan(), 'free');
   assert.equal(scope.canCreateActivePatient(), false);
   ['archive_patients', 'patient_record_pdf', 'patient_birthdays', 'batch_scheduling', 'agenda_views',
    'batch_reschedule', 'routes_assistant', 'editable_shortcuts', 'vital_signs_chart', 'single_evolution_pdf',
-   'batch_payment', 'batch_price_adjust', 'financial_reports_full', 'pdf_editor', 'default_tab_custom']
+   'batch_payment', 'batch_price_adjust', 'financial_reports_full', 'pdf_editor', 'default_tab_custom',
+   'patient_color_palette_full']
     .forEach((k) => assert.equal(scope.hasPlanFeature(k), false, `Recurso ${k} deve ser exclusivo do Premium`));
 
   // Recursos NÃO marcados como Premium permanecem liberados no Free (Google Agenda, Backup, etc.)
@@ -1168,7 +1169,7 @@ test('Frontend: matriz exata Free (10 ativos + recursos liberados) vs Premium (1
   assert.ok(twaGradle.includes('targetSdk 36') && twaGradle.includes('signingConfigs'), 'build.gradle do TWA deve mirar targetSdk 36 e suportar signingConfigs');
   assert.ok(twaGradle.includes("hostName: 'matheusdochapeu-hub.github.io'") && twaGradle.includes("applicationId: 'io.github.matheusdochapeu_hub.fisioflow'"), 'TWA deve apontar diretamente para o GitHub Pages sem dependência de Netlify');
   assert.ok(!htmlSource.includes('class="welcome-choice-arrow"'), 'Cards da tela inicial não devem exibir setas à direita');
-  assert.ok(swSource.includes("fisioflow-v104"), 'sw.js deve estar com CACHE_VERSION atualizado');
+  assert.ok(swSource.includes("fisioflow-v105"), 'sw.js deve estar com CACHE_VERSION atualizado');
   assert.ok(!htmlSource.includes('AKfycbyPVtxIN2llbdL63tSDVKcKOR6MHIkj6Ond_F_t-UYFAPNse63EgrMcnoBtWkVasTSH'), 'atendimentos.html não deve apontar para o Apps Script do FisioFlow original');
   assert.ok(!codeGsSource.includes('15KQib53SsZE-Se-MIfu1SmNSsIVZ8Q1J'), 'Code.gs não deve apontar para a pasta do Drive do FisioFlow original');
 });

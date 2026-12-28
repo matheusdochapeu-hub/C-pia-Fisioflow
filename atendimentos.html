@@ -279,6 +279,68 @@
     font-size:11px;color:var(--ink-soft);margin:-8px 2px 14px;line-height:1.5;
   }
   .ticket-note b{color:var(--primary-deep);}
+  .patient-color-dot{
+    display:inline-block;width:9px;height:9px;border-radius:999px;flex-shrink:0;
+    vertical-align:middle;margin-right:5px;box-shadow:0 0 0 1.5px rgba(255,255,255,0.85);
+  }
+  .cal-pat-dots{
+    display:flex;align-items:center;justify-content:center;gap:2px;flex-wrap:wrap;
+    margin-top:1px;max-width:100%;line-height:1;
+  }
+  .cal-pat-dot{
+    display:inline-block;width:5.5px;height:5.5px;border-radius:999px;flex-shrink:0;
+    box-shadow:0 0 0 1px rgba(255,255,255,0.85);
+  }
+  .pcolor-picker-wrap{
+    display:grid;grid-template-columns:repeat(6, 1fr);gap:10px;justify-items:center;
+    align-items:center;margin-top:8px;padding:10px 8px;
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);
+  }
+  .pcolor-swatch{
+    width:34px;height:34px;border-radius:999px;border:2.5px solid rgba(255,255,255,0.95);
+    cursor:pointer;padding:0;box-shadow:0 2px 5px rgba(0,0,0,0.14);
+    transition:transform .12s ease,box-shadow .12s ease;flex-shrink:0;
+    display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:800;
+  }
+  .pcolor-swatch:hover{transform:scale(1.12);}
+  .pcolor-swatch.active{
+    transform:scale(1.14);
+    box-shadow:0 0 0 2.5px #fff, 0 0 0 4.5px var(--ink);
+  }
+  .pcolor-swatch.locked{
+    opacity:0.58;
+    filter:saturate(0.8);
+    font-size:11px;
+  }
+  .pcolor-swatch.locked:hover{
+    opacity:0.88;
+    transform:scale(1.08);
+  }
+  .pcolor-pro-section{
+    margin-top:10px;
+    padding:9px 8px 10px;
+    background:linear-gradient(135deg,#fffaf6 0%,#fffbeb 100%);
+    border:1px dashed var(--accent);
+    border-radius:var(--radius-sm);
+  }
+  .pcolor-pro-head{
+    display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;
+    margin-bottom:8px;font-size:11.5px;font-weight:700;color:var(--primary-deep);
+  }
+  .pcolor-pro-grid{
+    display:grid;grid-template-columns:repeat(6, 1fr);gap:10px;justify-items:center;align-items:center;
+  }
+  .pcolor-footer-row{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+    margin-top:8px;font-size:12px;color:var(--ink-soft);
+  }
+  .pcolor-clear-btn{
+    background:var(--surface);color:var(--ink-soft);border:1px dashed var(--line-strong);
+    border-radius:999px;font-size:11.5px;font-weight:600;padding:5px 12px;cursor:pointer;
+    transition:all .12s ease;width:auto;
+  }
+  .pcolor-clear-btn:hover{border-color:var(--danger);color:var(--danger);}
+  .pcolor-clear-btn.active{border-style:solid;border-color:var(--primary);color:var(--primary-deep);background:var(--primary-soft);}
 
   /* Calculadora de reajuste */
   .adj-table{width:100%;border-collapse:collapse;font-size:12px;}
@@ -3706,6 +3768,10 @@ var PRO_FEATURE_CATALOG = {
   default_tab_custom: {
     title: 'Personalizar Aba Inicial do App',
     desc: 'Escolha qual das 4 abas abre primeiro ao iniciar o FisioFlow no plano Premium.'
+  },
+  patient_color_palette_full: {
+    title: 'Paleta Completa de 24 Cores por Paciente',
+    desc: 'No plano Gratuito você conta com 6 cores essenciais para organizar seus pacientes. No Premium você libera todas as 24 cores exclusivas da paleta.'
   }
 };
 
@@ -4117,6 +4183,7 @@ function openUpgradeProModal(featureKey){
           '<div style="font-weight:800;font-size:13px;color:var(--ink);margin-bottom:6px;">Plano Free (Sem anúncios)</div>' +
           '<div class="upgrade-feature-list" style="font-size:11px;color:var(--ink-soft);line-height:1.55;">' +
             '✓ Até <strong>' + FREE_MAX_ACTIVE_PATIENTS + ' pacientes ativos</strong><br>' +
+            '✓ Paleta de <strong>6 cores</strong> por paciente<br>' +
             '✓ Prontuário CREFITO + anexos<br>' +
             '✓ Agenda mensal + folgas + Google Agenda<br>' +
             '✓ Evoluções + copiar conduta + atalhos fixos<br>' +
@@ -4129,6 +4196,7 @@ function openUpgradeProModal(featureKey){
           '<div style="font-weight:800;font-size:13px;color:var(--primary-deep);margin-bottom:6px;">⭐ FisioFlow Premium</div>' +
           '<div class="upgrade-feature-list" style="font-size:11px;color:var(--ink);line-height:1.55;">' +
             '✓ <strong>Pacientes ilimitados</strong> + arquivar<br>' +
+            '✓ <strong>Paleta completa (24 cores)</strong> por paciente<br>' +
             '✓ <strong>Agenda Dia/Semana/Mês</strong> + lote + remarcação em bloco<br>' +
             '✓ <strong>Rotas &amp; combustível</strong> + aniversários<br>' +
             '✓ <strong>Gráficos de Sinais Vitais</strong> + atalhos editáveis<br>' +
@@ -4594,13 +4662,320 @@ function getEvolutionLegalName(ev){
   return getPatientLegalName(p, ev.pacienteNome || 'Paciente');
 }
 
-/* Renderiza avatar com foto ou iniciais */
+/* ---------- Sistema de Cores por Paciente (6 cores Free / 24 cores Premium) ---------- */
+var PATIENT_COLOR_KEY_PREFIX = 'ff_pcolor_';
+var FREE_PATIENT_COLOR_LIMIT = 6;
+var PATIENT_COLOR_PALETTE = [
+  /* 6 cores disponíveis no plano Free */
+  { hex: '#DC2626', label: 'Vermelho' },
+  { hex: '#EA580C', label: 'Laranja' },
+  { hex: '#D97706', label: 'Âmbar' },
+  { hex: '#16A34A', label: 'Verde' },
+  { hex: '#2563EB', label: 'Azul' },
+  { hex: '#9333EA', label: 'Roxo' },
+  /* +18 cores exclusivas do plano Premium (total 24 cores) */
+  { hex: '#B91C1C', label: 'Vinho' },
+  { hex: '#E11D48', label: 'Carmim' },
+  { hex: '#C05621', label: 'Terracota' },
+  { hex: '#CA8A04', label: 'Mostarda' },
+  { hex: '#92400E', label: 'Caramelo' },
+  { hex: '#DB2777', label: 'Rosa Pink' },
+  { hex: '#EC4899', label: 'Rosa Claro' },
+  { hex: '#A21CAF', label: 'Magenta' },
+  { hex: '#7C3AED', label: 'Violeta' },
+  { hex: '#4F46E5', label: 'Índigo' },
+  { hex: '#1D4ED8', label: 'Azul Royal' },
+  { hex: '#0284C7', label: 'Azul Celeste' },
+  { hex: '#0891B2', label: 'Ciano' },
+  { hex: '#0D9488', label: 'Verde-água' },
+  { hex: '#059669', label: 'Esmeralda' },
+  { hex: '#65A30D', label: 'Oliva' },
+  { hex: '#64748B', label: 'Cinza Azulado' },
+  { hex: '#334155', label: 'Grafite' }
+];
+var FREE_PATIENT_COLORS = PATIENT_COLOR_PALETTE.slice(0, FREE_PATIENT_COLOR_LIMIT).map(function(c){ return c.hex; });
+
+function hasFullPatientColorPalette(){
+  return (typeof hasPlanFeature !== 'function') || hasPlanFeature('patient_color_palette_full');
+}
+
+function getAvailablePatientColorsForPlan(){
+  return hasFullPatientColorPalette()
+    ? PATIENT_COLOR_PALETTE.slice()
+    : PATIENT_COLOR_PALETTE.slice(0, FREE_PATIENT_COLOR_LIMIT);
+}
+
+function isPatientColorAllowedForPlan(hexVal){
+  var norm = normalizePatientColor(hexVal);
+  if(!norm) return true;
+  if(hasFullPatientColorPalette()) return true;
+  return FREE_PATIENT_COLORS.indexOf(norm) > -1;
+}
+
+function getPatientColorName(hex){
+  var norm = normalizePatientColor(hex);
+  if(!norm) return '';
+  for(var i = 0; i < PATIENT_COLOR_PALETTE.length; i++){
+    if(PATIENT_COLOR_PALETTE[i].hex === norm) return PATIENT_COLOR_PALETTE[i].label;
+  }
+  return 'Personalizada';
+}
+
+function normalizePatientColor(raw){
+  var s = String(raw || '').trim();
+  if(!s) return '';
+  if(/^#[0-9a-fA-F]{3}$/.test(s)){
+    return ('#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3]).toUpperCase();
+  }
+  if(/^#[0-9a-fA-F]{6}$/.test(s)) return s.toUpperCase();
+  return '';
+}
+
+function hexToRgba(hex, alpha){
+  var norm = normalizePatientColor(hex);
+  if(!norm) return '';
+  var r = parseInt(norm.slice(1, 3), 16);
+  var g = parseInt(norm.slice(3, 5), 16);
+  var b = parseInt(norm.slice(5, 7), 16);
+  return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+}
+
+function getPatientColor(pOrId){
+  var p = null;
+  if(typeof pOrId === 'string'){
+    var idStr = pOrId.trim();
+    if(!idStr) return '';
+    p = (patients || []).find(function(x){ return x && x.id === idStr; }) || null;
+    if(!p){
+      try{ return normalizePatientColor(localStorage.getItem(PATIENT_COLOR_KEY_PREFIX + idStr)); }catch(e){ return ''; }
+    }
+  } else if(pOrId && typeof pOrId === 'object'){
+    p = pOrId;
+  }
+  if(!p) return '';
+  var direct = normalizePatientColor(p.cor);
+  if(direct) return direct;
+  if(p.id){
+    try{ return normalizePatientColor(localStorage.getItem(PATIENT_COLOR_KEY_PREFIX + p.id)); }catch(e){}
+  }
+  return '';
+}
+
+function renderPatientColorDot(cor, sizePx, titleTxt){
+  var c = normalizePatientColor(cor);
+  if(!c) return '';
+  var sz = sizePx ? (sizePx + 'px') : '9px';
+  var t = titleTxt ? (' title="' + escapeHtml(titleTxt) + '"') : '';
+  return '<span class="patient-color-dot" style="background:' + c + ';width:' + sz + ';height:' + sz + ';"' + t + '></span>';
+}
+
+function renderPatientColorDotsStrip(colorsList, maxDots){
+  if(!Array.isArray(colorsList) || colorsList.length === 0) return '';
+  var lim = maxDots || 5;
+  var uniq = [];
+  var seen = {};
+  colorsList.forEach(function(raw){
+    var c = normalizePatientColor(raw);
+    if(c && !seen[c]){
+      seen[c] = true;
+      uniq.push(c);
+    }
+  });
+  if(uniq.length === 0) return '';
+  var shown = uniq.slice(0, lim);
+  var extra = uniq.length - shown.length;
+  return '<div class="cal-pat-dots">' +
+    shown.map(function(c){ return '<span class="cal-pat-dot" style="background:' + c + ';"></span>'; }).join('') +
+    (extra > 0 ? '<span style="font-size:7.5px;line-height:1;font-weight:800;color:var(--ink-soft);">+' + extra + '</span>' : '') +
+  '</div>';
+}
+
+function renderPatientColorPickerHtml(currentCor, mode, patientId){
+  var norm = normalizePatientColor(currentCor);
+  var corLabel = getPatientColorName(norm);
+  var isModal = mode === 'modal';
+  var safePid = escapeJsAttr(patientId || '');
+  var canFullPalette = hasFullPatientColorPalette();
+
+  var buildSwatch = function(item, locked){
+    var active = norm === item.hex;
+    var clickFn = locked
+      ? "requireProFeature('patient_color_palette_full')"
+      : (isModal
+          ? ('setPatientColor(\'' + safePid + '\', \'' + item.hex + '\')')
+          : ('selectPatientFormColor(\'' + item.hex + '\')'));
+    var titleTxt = locked ? (item.label + ' (Exclusivo Premium)') : item.label;
+    var inner = active ? '✓' : (locked ? '🔒' : '');
+    return '<button type="button" class="pcolor-swatch' + (active ? ' active' : '') + (locked ? ' locked' : '') + '" data-color="' + item.hex + '"' + (locked ? ' data-pro-locked="1"' : '') + ' style="background:' + item.hex + ';" title="' + escapeHtml(titleTxt) + '" aria-label="Cor ' + escapeHtml(titleTxt) + '" onclick="' + clickFn + '">' + inner + '</button>';
+  };
+
+  var paletteHtml = '';
+  if(canFullPalette){
+    paletteHtml = '<div class="pcolor-picker-wrap" id="' + (isModal ? 'pColorModalPalette' : 'pFormColorPalette') + '">' +
+      PATIENT_COLOR_PALETTE.map(function(item){ return buildSwatch(item, false); }).join('') +
+    '</div>';
+  } else {
+    var freeItems = PATIENT_COLOR_PALETTE.slice(0, FREE_PATIENT_COLOR_LIMIT);
+    var proItems = PATIENT_COLOR_PALETTE.slice(FREE_PATIENT_COLOR_LIMIT);
+    paletteHtml =
+      '<div class="pcolor-picker-wrap" id="' + (isModal ? 'pColorModalPalette' : 'pFormColorPalette') + '">' +
+        freeItems.map(function(item){ return buildSwatch(item, false); }).join('') +
+      '</div>' +
+      '<div class="pcolor-pro-section">' +
+        '<div class="pcolor-pro-head">' +
+          '<span>🎨 +' + proItems.length + ' cores adicionais no plano pago</span>' +
+          '<span class="plan-pill-badge pro" style="font-size:9px;padding:2px 7px;">⭐ PREMIUM</span>' +
+        '</div>' +
+        '<div class="pcolor-pro-grid">' +
+          proItems.map(function(item){ return buildSwatch(item, true); }).join('') +
+        '</div>' +
+      '</div>';
+  }
+
+  var clearHandler = isModal
+    ? ('setPatientColor(\'' + safePid + '\', \'\')')
+    : ('selectPatientFormColor(\'\')');
+  var statusId = isModal ? 'pColorModalSelectedName' : 'pFormSelectedColorName';
+
+  return paletteHtml +
+  '<div class="pcolor-footer-row">' +
+    '<span id="' + statusId + '">' + (norm ? (renderPatientColorDot(norm, 10) + '<strong>' + escapeHtml(corLabel) + '</strong>') : 'Nenhuma cor selecionada') + '</span>' +
+    '<button type="button" class="pcolor-clear-btn' + (!norm ? ' active' : '') + '" data-color="" onclick="' + clearHandler + '">✕ Sem cor</button>' +
+  '</div>';
+}
+
+function selectPatientFormColor(hexVal){
+  var norm = normalizePatientColor(hexVal);
+  if(norm && !isPatientColorAllowedForPlan(norm)){
+    if(typeof requireProFeature === 'function') requireProFeature('patient_color_palette_full');
+    return false;
+  }
+  var inp = document.getElementById('pFormCor');
+  if(inp) inp.value = norm;
+  var palette = document.getElementById('pFormColorPalette');
+  if(palette){
+    var btns = palette.querySelectorAll('.pcolor-swatch');
+    btns.forEach(function(b){
+      var bc = b.getAttribute('data-color') || '';
+      var isAct = bc === norm;
+      b.classList.toggle('active', isAct);
+      if(bc && !b.getAttribute('data-pro-locked')) b.textContent = isAct ? '✓' : '';
+    });
+  }
+  var statusEl = document.getElementById('pFormSelectedColorName');
+  if(statusEl){
+    statusEl.innerHTML = norm
+      ? (renderPatientColorDot(norm, 10) + '<strong>' + escapeHtml(getPatientColorName(norm)) + '</strong>')
+      : 'Nenhuma cor selecionada';
+  }
+  var prev = document.getElementById('pFormPhotoPreview');
+  var photoData = document.getElementById('pFormPhotoData');
+  var hasPhoto = !!(photoData && photoData.value);
+  if(prev){
+    if(norm && !hasPhoto){
+      prev.style.background = hexToRgba(norm, 0.16);
+      prev.style.color = norm;
+      prev.style.borderColor = norm;
+      prev.style.boxShadow = '';
+    } else if(norm && hasPhoto){
+      prev.style.background = '';
+      prev.style.color = '';
+      prev.style.borderColor = norm;
+      prev.style.boxShadow = '0 0 0 2.5px ' + norm;
+    } else {
+      prev.style.background = '';
+      prev.style.color = '';
+      prev.style.borderColor = 'var(--line)';
+      prev.style.boxShadow = '';
+    }
+  }
+  return true;
+}
+
+function openPatientColorModal(patientId){
+  var p = (patients || []).find(function(x){ return x && x.id === patientId; });
+  if(!p) return;
+  var curCor = getPatientColor(p);
+  var corName = getPatientColorName(curCor);
+  var dispName = getPatientDisplayName(p);
+  var canFullPalette = hasFullPatientColorPalette();
+  var subtitleTxt = canFullPalette
+    ? ('Toque em uma cor abaixo para destacar <strong>' + escapeHtml(dispName) + '</strong> na Agenda, Evoluções, Finanças e Calendários.')
+    : ('No plano Free você escolhe entre <strong>' + FREE_PATIENT_COLOR_LIMIT + ' cores</strong> para destacar <strong>' + escapeHtml(dispName) + '</strong>. No Premium todas as ' + PATIENT_COLOR_PALETTE.length + ' cores ficam liberadas.');
+  var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
+    '<div class="modal" style="max-width:440px;">' +
+      '<div class="grabber"></div>' +
+      '<h2>🎨 Paleta de cores</h2>' +
+      '<p style="font-size:12.5px;color:var(--ink-soft);margin:4px 0 12px;line-height:1.45;">' +
+        subtitleTxt +
+      '</p>' +
+      '<div id="pColorModalPreview" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:10px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-sm);' + (curCor ? ('border-left:4px solid ' + curCor + ';') : '') + '">' +
+        renderPatientAvatar(p) +
+        '<div style="min-width:0;flex:1;">' +
+          '<div style="font-family:\'Fraunces\',serif;font-weight:700;font-size:15px;color:var(--ink);line-height:1.35;">' + renderPatientColorDot(curCor) + escapeHtml(dispName) + '</div>' +
+          '<div style="font-size:11.5px;color:var(--ink-soft);">' + (curCor ? ('Cor selecionada: ' + escapeHtml(corName)) : 'Sem cor definida (padrão)') + '</div>' +
+        '</div>' +
+      '</div>' +
+      renderPatientColorPickerHtml(curCor, 'modal', p.id) +
+      '<div class="btn-row" style="margin-top:16px;">' +
+        '<button type="button" class="btn primary" onclick="closeModal()">Pronto</button>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+  openModal(html);
+}
+
+async function setPatientColor(patientId, newColor, silent){
+  var idx = (patients || []).findIndex(function(x){ return x && x.id === patientId; });
+  if(idx < 0) return false;
+  var norm = normalizePatientColor(newColor);
+  if(norm && !isPatientColorAllowedForPlan(norm)){
+    if(!silent && typeof requireProFeature === 'function'){
+      requireProFeature('patient_color_palette_full');
+    }
+    return false;
+  }
+  patients[idx].cor = norm;
+  try{
+    if(norm) localStorage.setItem(PATIENT_COLOR_KEY_PREFIX + patientId, norm);
+    else localStorage.removeItem(PATIENT_COLOR_KEY_PREFIX + patientId);
+  }catch(e){}
+  saveLocalPatientMeta(patients[idx]);
+  saveLocalPatients();
+
+  if(typeof renderPatientsTab === 'function') renderPatientsTab();
+  if(typeof renderAgendaTab === 'function') renderAgendaTab();
+  if(typeof renderEvolutionsTab === 'function') renderEvolutionsTab();
+  if(typeof renderList === 'function') renderList();
+  if(typeof currentTab !== 'undefined' && currentTab === 'financeiro' && typeof renderReportBody === 'function'){
+    renderReportBody();
+  }
+  if(document.getElementById('pColorModalPreview')){
+    openPatientColorModal(patientId);
+  }
+  if(!silent && typeof showToast === 'function'){
+    showToast(norm ? ('🎨 Cor atualizada para ' + getPatientDisplayName(patients[idx]) + '!') : ('Cor removida de ' + getPatientDisplayName(patients[idx]) + '.'), 'ok');
+  }
+  try{
+    if(typeof postAction === 'function' && typeof scriptUrl === 'function' && scriptUrl() && scriptUrl() !== 'demo'){
+      await postAction({ action: 'update_patient', id: patientId, cor: norm });
+    }
+  }catch(err){}
+  return true;
+}
+
+/* Renderiza avatar com foto ou iniciais (com suporte à cor do paciente) */
 function renderPatientAvatar(p, fallbackName){
+  var cor = (typeof getPatientColor === 'function') ? getPatientColor(p) : '';
   if(p && p.foto){
-    return '<div class="avatar has-photo"><img src="'+escapeHtml(p.foto)+'" class="avatar-img" alt="Foto"></div>';
+    var photoStyle = cor ? (' style="box-shadow:0 0 0 2.5px ' + cor + ';"') : '';
+    return '<div class="avatar has-photo"'+photoStyle+'><img src="'+escapeHtml(p.foto)+'" class="avatar-img" alt="Foto"></div>';
   }
   var nm = (p && (p.nomeFantasia || p.nome)) || fallbackName || '';
-  return '<div class="avatar">'+initials(nm)+'</div>';
+  var avStyle = (cor && typeof hexToRgba === 'function')
+    ? (' style="background:' + hexToRgba(cor, 0.16) + ';color:' + cor + ';border:1.5px solid ' + hexToRgba(cor, 0.45) + ';"')
+    : '';
+  return '<div class="avatar"'+avStyle+'>'+initials(nm)+'</div>';
 }
 
 /* Comprime e recorta foto para miniatura quadrada (160x160) */
@@ -6747,7 +7122,7 @@ function buildUserDriveSheetPayload(snapshot){
     PrecoGasolina: String((config && config.gasPrice) || 5.80)
   };
 
-  var pacHeaders = ['ID','Nome','Telefone','ValorPadrao','FormaPagamento','CriadoEm','Endereco','Bairro','Cidade','DataNascimento','Contato02','Documento','TCLE','Contrato','FrequenciaSemanal','DiagClinico','DiagFuncional','Objetivos','Arquivado','Foto','NomeFantasia','OldNome','ReajusteData','ReajusteValor','ValorAnterior','ValorAnteriorAte','ResponsavelPagamento','ResponsavelCpf','BirthdayEventId'];
+  var pacHeaders = ['ID','Nome','Telefone','ValorPadrao','FormaPagamento','CriadoEm','Endereco','Bairro','Cidade','DataNascimento','Contato02','Documento','TCLE','Contrato','FrequenciaSemanal','DiagClinico','DiagFuncional','Objetivos','Arquivado','Foto','NomeFantasia','OldNome','ReajusteData','ReajusteValor','ValorAnterior','ValorAnteriorAte','ResponsavelPagamento','ResponsavelCpf','BirthdayEventId','Cor'];
   var pacRows = [pacHeaders].concat(pacList.map(function(p){
     return [
       p.id || p.ID || '', p.nome || p.Nome || '', p.telefone || p.Telefone || '', p.valorPadrao || p.ValorPadrao || '',
@@ -6761,7 +7136,8 @@ function buildUserDriveSheetPayload(snapshot){
       p.reajusteData || p.ReajusteData || '', p.reajusteValor || p.ReajusteValor || '',
       p.valorAnterior || p.ValorAnterior || '', p.valorAnteriorAte || p.ValorAnteriorAte || '',
       p.responsavelPagamento || p.ResponsavelPagamento || '', p.responsavelCpf || p.ResponsavelCpf || '',
-      p.birthdayEventId || p.BirthdayEventId || ''
+      p.birthdayEventId || p.BirthdayEventId || '',
+      (typeof normalizePatientColor === 'function' ? normalizePatientColor(p.cor || p.Cor || '') : (p.cor || p.Cor || ''))
     ];
   }));
 
@@ -7417,7 +7793,7 @@ function applyLoadedDatasetFromObjects(data, preferRemoteConfig){
       dataNascimento: r.DataNascimento || '', contato02: r.Contato02 || '', documento: r.Documento || '',
       tcle: r.TCLE || 'Não', contrato: r.Contrato || 'Não', frequenciaSemanal: r.FrequenciaSemanal || '',
       diagClinico: r.DiagClinico || '', diagFuncional: r.DiagFuncional || '', objetivos: r.Objetivos || '',
-      arquivado: r.Arquivado || 'Não', foto: r.Foto || '', birthdayEventId: r.BirthdayEventId || '', criadoEm: r.CriadoEm || ''
+      arquivado: r.Arquivado || 'Não', foto: r.Foto || '', cor: normalizePatientColor(r.Cor || localStorage.getItem('ff_pcolor_' + String(r.ID || '')) || ''), birthdayEventId: r.BirthdayEventId || '', criadoEm: r.CriadoEm || ''
     };
   });
   evolutions = (data.evolucoes || []).map(function(r){
@@ -7709,6 +8085,7 @@ async function loadData(opts){
         objetivos: r.Objetivos || meta.objetivos || '',
         arquivado: savedArch,
         foto: r.Foto || meta.foto || localStorage.getItem('ff_avatar_' + pid) || '',
+        cor: normalizePatientColor(r.Cor || meta.cor || localStorage.getItem('ff_pcolor_' + pid) || ''),
         birthdayEventId: r.BirthdayEventId || meta.birthdayEventId || '',
         criadoEm: r.CriadoEm || ''
       };
@@ -8266,6 +8643,7 @@ function saveLocalPatientMeta(p){
       objetivos: p.objetivos || '',
       arquivado: p.arquivado || 'Não',
       foto: p.foto || '',
+      cor: normalizePatientColor(p.cor),
       birthdayEventId: p.birthdayEventId || ''
     }));
   }catch(e){}
@@ -8276,6 +8654,7 @@ function removeLocalPatientMeta(id){
     localStorage.removeItem('ff_pmeta_' + id);
     localStorage.removeItem('ff_archived_' + id);
     localStorage.removeItem('ff_avatar_' + id);
+    localStorage.removeItem('ff_pcolor_' + id);
     localStorage.removeItem('ff_nome_fantasia_' + id);
     localStorage.removeItem('ff_old_nome_' + id);
   }catch(e){}
@@ -8318,12 +8697,18 @@ function renderSinglePatientCardHtml(p){
       '</div>'
     : '';
 
-  return '<div class="patient-card '+(isArchived ? 'archived' : '')+'" id="pcard_'+p.id+'">' +
+  var patColor = getPatientColor(p);
+  var cardColorStyle = patColor ? (' style="border-left:4px solid ' + patColor + ';"') : '';
+  var colorSwatchMini = patColor
+    ? '<span style="display:inline-block;width:11px;height:11px;border-radius:999px;background:' + patColor + ';border:1px solid rgba(0,0,0,0.15);vertical-align:middle;margin-left:4px;"></span>'
+    : '';
+
+  return '<div class="patient-card '+(isArchived ? 'archived' : '')+'" id="pcard_'+p.id+'"'+cardColorStyle+'>' +
     '<div class="p-card-main" onclick="togglePatientCascade(\''+p.id+'\')">' +
       renderPatientAvatar(p) +
       '<div class="p-meta">' +
         '<div class="p-name-row">' +
-          '<div class="p-card-name">'+escapeHtml(getPatientDisplayName(p))+'</div>' +
+          '<div class="p-card-name">'+renderPatientColorDot(patColor)+escapeHtml(getPatientDisplayName(p))+'</div>' +
           '<span class="cascade-chevron '+(isOpen?'open':'')+'">&#9660;</span>' +
         '</div>' +
         '<div class="p-tags-row">' + archTag + priceTag + reajTag + freqTag + tcleTag + docTag + '</div>' +
@@ -8341,6 +8726,7 @@ function renderSinglePatientCardHtml(p){
         '<button class="btn-pill primary-accent" onclick="openNewEvolution(\''+p.id+'\')"><span>&#129658;</span> Evolução</button>' +
         '<button class="btn-pill outline" onclick="openPatientEvolutions(\''+p.id+'\')"><span>&#128203;</span> Evoluções</button>' +
         '<button class="btn-pill outline" onclick="openVitalSignsHistoryModal(\''+p.id+'\')"><span>&#128200;</span> Histórico de sinais vitais</button>' +
+        '<button class="btn-pill outline" onclick="openPatientColorModal(\''+escapeJsAttr(p.id)+'\')"><span>&#127912;</span> Paleta de cores' + colorSwatchMini + '</button>' +
         '<button class="btn-pill outline" onclick="openPatientForm(\''+p.id+'\')"><span>&#128100;</span> Dados cadastrais</button>' +
         '<button class="btn-pill outline" onclick="openPatientFilesModal(\''+p.id+'\', \'exame\')"><span>&#128221;</span> Exames</button>' +
         '<button class="btn-pill outline" onclick="openPatientFilesModal(\''+p.id+'\', \'documento\')"><span>&#128193;</span> Documentos</button>' +
@@ -8498,6 +8884,12 @@ function openPatientForm(patientId){
   }
 
   var currentPhoto = (p && p.foto) || '';
+  var currentCor = getPatientColor(p);
+  var photoPreviewColorStyle = currentCor
+    ? (currentPhoto
+        ? ('border-color:' + currentCor + ';box-shadow:0 0 0 2.5px ' + currentCor + ';')
+        : ('background:' + hexToRgba(currentCor, 0.16) + ';color:' + currentCor + ';border-color:' + currentCor + ';'))
+    : '';
   var photoPreviewHtml = currentPhoto
     ? '<img src="' + escapeHtml(currentPhoto) + '" class="avatar-img" id="pFormPhotoImg" alt="Foto">'
     : '<span id="pFormPhotoInitials" style="font-size:18px;">' + initials(getPatientDisplayName(p, '?')) + '</span>';
@@ -8510,7 +8902,7 @@ function openPatientForm(patientId){
 
       '<div class="form-section-title">Foto do Paciente</div>' +
       '<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;background:var(--bg);padding:10px 12px;border-radius:var(--radius-sm);border:1px solid var(--line);">' +
-        '<div id="pFormPhotoPreview" class="avatar" style="width:56px;height:56px;border-radius:16px;cursor:pointer;position:relative;border:2px dashed var(--line);flex-shrink:0;" onclick="document.getElementById(\'pFormPhotoInput\').click()" title="Toque para adicionar/alterar foto">' +
+        '<div id="pFormPhotoPreview" class="avatar" style="width:56px;height:56px;border-radius:16px;cursor:pointer;position:relative;border:2px dashed var(--line);flex-shrink:0;' + photoPreviewColorStyle + '" onclick="document.getElementById(\'pFormPhotoInput\').click()" title="Toque para adicionar/alterar foto">' +
           photoPreviewHtml +
         '</div>' +
         '<div style="flex:1;min-width:0;">' +
@@ -8529,6 +8921,13 @@ function openPatientForm(patientId){
           '</div>' +
           '<input type="hidden" id="pFormPhotoData" value="'+escapeHtml(currentPhoto)+'">' +
         '</div>' +
+      '</div>' +
+
+      '<div class="form-section-title">Paleta de cores</div>' +
+      '<div style="margin-bottom:12px;background:var(--bg);padding:10px 12px;border-radius:var(--radius-sm);border:1px solid var(--line);">' +
+        '<div style="font-size:11.5px;color:var(--ink-soft);margin-bottom:4px;">Escolha uma cor para destacar o paciente na Agenda, Evoluções, Finanças e Calendários.' + (hasFullPatientColorPalette() ? '' : (' (Free: ' + FREE_PATIENT_COLOR_LIMIT + ' cores · Premium: ' + PATIENT_COLOR_PALETTE.length + ' cores)')) + '</div>' +
+        '<input type="hidden" id="pFormCor" value="'+escapeHtml(currentCor)+'">' +
+        renderPatientColorPickerHtml(currentCor, 'form', p ? p.id : '') +
       '</div>' +
 
       '<div class="form-section-title">Identificação Básica</div>' +
@@ -8832,6 +9231,13 @@ async function submitPatientForm(existingId){
   var diagFuncional = document.getElementById('pFormDiagFuncional').value.trim();
   var objetivos = document.getElementById('pFormObjetivos').value.trim();
   var foto = (document.getElementById('pFormPhotoData') ? document.getElementById('pFormPhotoData').value : '').trim();
+  var cor = normalizePatientColor(document.getElementById('pFormCor') ? document.getElementById('pFormCor').value : '');
+  var prevPat = existingId ? patients.find(function(x){ return x.id === existingId; }) : null;
+  var prevCor = prevPat ? getPatientColor(prevPat) : '';
+  if(cor && cor !== prevCor && !isPatientColorAllowedForPlan(cor)){
+    if(typeof requireProFeature === 'function') requireProFeature('patient_color_palette_full');
+    return;
+  }
 
   var btn = document.getElementById('savePatientFormBtn');
   if(btn){ btn.disabled = true; btn.textContent = 'Gravando...'; }
@@ -8884,6 +9290,7 @@ async function submitPatientForm(existingId){
       patients[idx].diagFuncional = diagFuncional;
       patients[idx].objetivos = objetivos;
       patients[idx].foto = foto;
+      patients[idx].cor = cor;
 
       if(nomeFantasia){
         try{ localStorage.setItem('ff_nome_fantasia_' + existingId, nomeFantasia); }catch(e){}
@@ -8894,6 +9301,11 @@ async function submitPatientForm(existingId){
         try{ localStorage.setItem('ff_avatar_' + existingId, foto); }catch(e){}
       } else {
         try{ localStorage.removeItem('ff_avatar_' + existingId); }catch(e){}
+      }
+      if(cor){
+        try{ localStorage.setItem('ff_pcolor_' + existingId, cor); }catch(e){}
+      } else {
+        try{ localStorage.removeItem('ff_pcolor_' + existingId); }catch(e){}
       }
       saveLocalPatientMeta(patients[idx]);
       saveLocalPatients();
@@ -8938,6 +9350,7 @@ async function submitPatientForm(existingId){
           objetivos: objetivos,
           arquivado: patients[idx].arquivado || 'Não',
           foto: foto,
+          cor: cor,
           calendarId: getUserCalendarId()
         });
         if(updPatRes && updPatRes.birthdayEventId !== undefined && patients[idx]){
@@ -8980,6 +9393,7 @@ async function submitPatientForm(existingId){
       objetivos: objetivos,
       arquivado: 'Não',
       foto: foto,
+      cor: cor,
       birthdayEventId: '',
       criadoEm: new Date().toISOString()
     };
@@ -8988,6 +9402,9 @@ async function submitPatientForm(existingId){
     }
     if(foto){
       try{ localStorage.setItem('ff_avatar_' + newId, foto); }catch(e){}
+    }
+    if(cor){
+      try{ localStorage.setItem('ff_pcolor_' + newId, cor); }catch(e){}
     }
     saveLocalPatientMeta(newPatient);
     patients.push(newPatient);
@@ -9736,10 +10153,12 @@ function renderEvolutionsTab(){
     var evPat = findPatientForEvolution(ev);
     var evPatRef = (evPat && evPat.id) ? evPat.id : (ev.pacienteId || ev.pacienteNome || '');
     var safePatRef = escapeHtml(evPatRef).replace(/'/g, "\\'");
-    return '<div class="evo-card">' +
+    var evCor = getPatientColor(evPat);
+    var evCardStyle = evCor ? (' style="border-left:4px solid ' + evCor + ';"') : '';
+    return '<div class="evo-card"'+evCardStyle+'>' +
       '<div class="evo-card-head">' +
         '<div>' +
-          '<div class="evo-card-name">'+escapeHtml(getEvolutionDisplayName(ev))+'</div>' +
+          '<div class="evo-card-name">'+renderPatientColorDot(evCor)+escapeHtml(getEvolutionDisplayName(ev))+'</div>' +
           '<div class="evo-card-datetime">&#128197; '+formatDateBR(ev.data)+(ev.hora ? ' às '+escapeHtml(ev.hora) : '')+'</div>' +
         '</div>' +
         '<div class="vitals-row">' +
@@ -11624,12 +12043,15 @@ function renderList(){
       ? '<button class="btn-pill outline" onclick="toggleDuplicateKeep(\''+escapeJsAttr(e.id)+'\')">&#8634; Somar mesmo assim</button>'
       : (isKeptDup ? '<button class="btn-pill outline" onclick="toggleDuplicateKeep(\''+escapeJsAttr(e.id)+'\')">&minus; N&#227;o somar</button>' : '');
 
-    return '<div class="entry'+(isDup?' is-dup':'')+'">' +
+    var pCor = getPatientColor(pObj);
+    var entryColorStyle = pCor ? (' style="border-left:4px solid ' + pCor + ';"') : '';
+
+    return '<div class="entry'+(isDup?' is-dup':'')+'"'+entryColorStyle+'>' +
       '<div class="entry-body">' +
         '<div class="entry-top">' +
           renderPatientAvatar(pObj, e.nome) +
           '<div class="info">' +
-            '<div class="name">'+escapeHtml(dispName)+archBadge+schedBadge+dupBadge+'</div>' +
+            '<div class="name">'+renderPatientColorDot(pCor)+escapeHtml(dispName)+archBadge+schedBadge+dupBadge+'</div>' +
             '<div class="date">'+formatDateBR(e.data)+(e.hora ? ' &middot; '+escapeHtml(e.hora) : '')+'</div>' +
             paidNote +
           '</div>' +
@@ -11663,12 +12085,13 @@ function renderList(){
         var pObj = getSchedulePatientObj(sc);
         var dispName = getSchedulePatientDisplayName(sc);
         var vEff = getScheduleEffectiveValor(sc);
-        return '<div class="entry" style="opacity:0.92;background:var(--bg);border-radius:var(--radius-xs);padding:10px;margin-bottom:6px;border:1px dashed var(--line-strong);">' +
+        var scCor = getPatientColor(pObj);
+        return '<div class="entry" style="opacity:0.92;background:var(--bg);border-radius:var(--radius-xs);padding:10px;margin-bottom:6px;border:1px dashed var(--line-strong);'+(scCor ? ('border-left:4px solid '+scCor+';') : '')+'">' +
           '<div class="entry-body">' +
             '<div class="entry-top">' +
               renderPatientAvatar(pObj, dispName) +
               '<div class="info">' +
-                '<div class="name">'+escapeHtml(dispName)+' <span class="badge pendente" style="font-size:9.5px;padding:1px 6px;margin-left:4px;">Previsto</span></div>' +
+                '<div class="name">'+renderPatientColorDot(scCor)+escapeHtml(dispName)+' <span class="badge pendente" style="font-size:9.5px;padding:1px 6px;margin-left:4px;">Previsto</span></div>' +
                 '<div class="date">&#128197; '+formatDateBR(sc.data)+(sc.hora ? ' &middot; '+escapeHtml(sc.hora) : '')+'</div>' +
               '</div>' +
               '<div class="right">' +
@@ -12846,11 +13269,13 @@ function renderBatchPaymentGroups(){
       '</label>';
     }).join('');
 
-    return '<div class="batch-pay-group">' +
+    var gPat = findPatientByName(g.nome);
+    var gCor = getPatientColor(gPat);
+    return '<div class="batch-pay-group"'+(gCor ? (' style="border-left:4px solid '+gCor+';"') : '')+'>' +
       '<label class="batch-pay-group-head">' +
         '<input type="checkbox" class="batch-pay-patient-chk" data-patient-key="' + escapeHtml(g.key) + '" ' + (allChecked ? 'checked' : '') + ' onchange="toggleBatchPayPatient(this.dataset.patientKey, this.checked)">' +
         '<div class="batch-pay-group-info">' +
-          '<div class="batch-pay-group-name">' + escapeHtml(g.nome) + '</div>' +
+          '<div class="batch-pay-group-name">' + renderPatientColorDot(gCor) + escapeHtml(g.nome) + '</div>' +
           '<div class="batch-pay-group-sub">' + subTxt + '</div>' +
         '</div>' +
         '<div class="batch-pay-group-total">' + (selCount > 0 ? money(selSum) : money(g.total)) + '</div>' +
@@ -14250,8 +14675,19 @@ function renderWorkCalendar(){
       subIndicator = '<br><span style="font-size:9px;">&#128197;'+(dayScheds.length > 1 ? ' '+dayScheds.length : '')+(dayVac ? ' 🏖️' : '')+bdayMark+'</span>';
     }
 
+    var calPatColors = [];
+    dayEntries.forEach(function(de){
+      var c = getPatientColor(findPatientByName(de.nome));
+      if(c) calPatColors.push(c);
+    });
+    dayScheds.forEach(function(ds){
+      var c = getPatientColor(getSchedulePatientObj(ds));
+      if(c) calPatColors.push(c);
+    });
+    var calDotsHtml = renderPatientColorDotsStrip(calPatColors, 5);
+
     html += '<div'+clickAttr+' style="'+cursor+'padding:6px 0;background:'+bg+';color:'+col+';border:'+border+';border-radius:var(--radius-xs);font-weight:'+(interactive?700:500)+';transition:all .12s ease;">' +
-      dia + subIndicator +
+      dia + subIndicator + calDotsHtml +
     '</div>';
   }
   grid.innerHTML = html;
@@ -14308,10 +14744,11 @@ function renderWorkCalendar(){
   var itemsHtml = selEntries.map(function(e){
     var pago = e.status === 'Pago';
     var dispName = getEntryDisplayName(e);
+    var eCor = getPatientColor(findPatientByName(e.nome));
     var paidInfo = (pago && e.paymentDate) ? ' &middot; <span style="color:var(--success-ink);">Pago em '+formatDateBR(e.paymentDate)+'</span>' : '';
-    return '<div class="rep-entry-item">' +
+    return '<div class="rep-entry-item"'+(eCor ? (' style="border-left:3.5px solid '+eCor+';padding-left:8px;"') : '')+'>' +
       '<div style="min-width:0;flex:1;">' +
-        '<div style="font-weight:700;color:var(--ink);">'+escapeHtml(dispName)+'</div>' +
+        '<div style="font-weight:700;color:var(--ink);">'+renderPatientColorDot(eCor)+escapeHtml(dispName)+'</div>' +
         '<div style="font-size:11px;color:var(--ink-soft);">'+(e.hora ? '&#128336; '+escapeHtml(e.hora) : 'Horário não informado')+paidInfo+'</div>' +
       '</div>' +
       '<span class="badge '+(pago?'pago':'pendente')+'" style="cursor:pointer;" title="Clique para alterar status" onclick="badgeClick(\''+escapeJsAttr(e.id)+'\', \'reports\')">'+escapeHtml(e.status)+'</span>' +
@@ -14325,10 +14762,11 @@ function renderWorkCalendar(){
 
   var schedDayHtml = selScheds.map(function(sc){
     var dispName = getSchedulePatientDisplayName(sc);
+    var scCor = getPatientColor(getSchedulePatientObj(sc));
     var vEff = getScheduleEffectiveValor(sc);
-    return '<div class="rep-entry-item" style="background:var(--bg);border-radius:var(--radius-xs);padding:6px 8px;margin-top:4px;">' +
+    return '<div class="rep-entry-item" style="background:var(--bg);border-radius:var(--radius-xs);padding:6px 8px;margin-top:4px;'+(scCor ? ('border-left:3.5px solid '+scCor+';') : '')+'">' +
       '<div style="min-width:0;flex:1;">' +
-        '<div style="font-weight:700;color:var(--ink);">'+escapeHtml(dispName)+'</div>' +
+        '<div style="font-weight:700;color:var(--ink);">'+renderPatientColorDot(scCor)+escapeHtml(dispName)+'</div>' +
         '<div style="font-size:11px;color:var(--ink-soft);">&#128197; Agendado'+(sc.hora ? ' às '+escapeHtml(sc.hora) : '')+' (Previsão)</div>' +
       '</div>' +
       '<span class="badge pendente" style="font-size:10px;">Previsto</span>' +
@@ -18227,8 +18665,11 @@ function renderAgendaTab(){
       '</div>';
     }
 
+    var patCor = getPatientColor(pObj);
+    var schedCardStyle = (patCor && st !== 'Cancelado') ? (' style="border-left:4px solid ' + patCor + ';"') : '';
+
     return routeBeforeHtml +
-      '<div class="sched-card '+stClass+'">' +
+      '<div class="sched-card '+stClass+'"'+schedCardStyle+'>' +
         '<div class="sched-top">' +
           '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
             '<span class="sched-time">' + escapeHtml(dowLbl ? (dowLbl + ', ' + formatDateBR(sc.data)) : formatDateBR(sc.data)) + (sc.hora ? ' · ' + escapeHtml(sc.hora) : '') + '</span>' +
@@ -18237,7 +18678,7 @@ function renderAgendaTab(){
           '</div>' +
           statusBadgeHtml +
         '</div>' +
-        '<div class="sched-patient">' + escapeHtml(dispName) + (valTxt ? ' <span style="font-size:12.5px;font-weight:700;color:var(--primary);margin-left:6px;">' + valTxt + '</span>' : '') + '</div>' +
+        '<div class="sched-patient">' + renderPatientColorDot(patCor) + escapeHtml(dispName) + (valTxt ? ' <span style="font-size:12.5px;font-weight:700;color:var(--primary);margin-left:6px;">' + valTxt + '</span>' : '') + '</div>' +
         (locStr ? '<div class="sched-meta">📍 ' + escapeHtml(locStr) + '</div>' : '') +
         (sc.observacao ? '<div class="sched-meta" style="margin-top:4px;font-style:italic;">💬 ' + escapeHtml(sc.observacao) + '</div>' : '') +
         actionsHtml +
@@ -18258,6 +18699,7 @@ function renderAgendaCalendar(year, month, monthSchedules){
   var countByDay = {};
   var doneByDay = {};
   var vacationByDay = {};
+  var colorsByDay = {};
   var birthdaysByDay = (year >= MIN_BIRTHDAY_YEAR && typeof getPatientBirthdaysInMonth === 'function') ? getPatientBirthdaysInMonth(year, month) : {};
   monthSchedules.forEach(function(sc){
     if(sc.status === 'Cancelado') return;
@@ -18269,6 +18711,11 @@ function renderAgendaCalendar(year, month, monthSchedules){
     countByDay[sc.data] = (countByDay[sc.data] || 0) + 1;
     if(sc.status === 'Realizado'){
       doneByDay[sc.data] = (doneByDay[sc.data] || 0) + 1;
+    }
+    var pCorDay = getPatientColor(getSchedulePatientObj(sc));
+    if(pCorDay){
+      if(!colorsByDay[sc.data]) colorsByDay[sc.data] = [];
+      colorsByDay[sc.data].push(pCorDay);
     }
   });
 
@@ -18335,6 +18782,7 @@ function renderAgendaCalendar(year, month, monthSchedules){
     html += '<div class="cal-day" onclick="selectAgendaDay(\''+dIso+'\')" style="cursor:pointer;'+bgStyle+'" title="'+escapeHtml(tipTxt)+'">' +
       '<span class="cal-day-num">' + day + '</span>' +
       dotsHtml +
+      renderPatientColorDotsStrip(colorsByDay[dIso], 5) +
     '</div>';
   }
   html += '</div>';
@@ -18447,8 +18895,9 @@ function renderAgendaWeekCalendar(weekRange, weekSchedules){
             g.items.map(function(sc){
               var isDone = sc.status === 'Realizado';
               var pName = getShortAgendaChipName(getSchedulePatientDisplayName(sc));
+              var gItemCor = getPatientColor(getSchedulePatientObj(sc));
               return '<div class="cal-week-group-item' + (isDone ? ' done' : '') + '">' +
-                (isDone ? '✓ ' : '') + escapeHtml(pName) +
+                renderPatientColorDot(gItemCor, 6) + (isDone ? '✓ ' : '') + escapeHtml(pName) +
               '</div>';
             }).join('') +
           '</div>';
@@ -18459,9 +18908,13 @@ function renderAgendaWeekCalendar(weekRange, weekSchedules){
           var shortDisp = getShortAgendaChipName(fullDisp);
           var hrTxt = g.hora || '--:--';
           var slotTip = formatDateBR(dIso) + ' ' + hrTxt + ' · ' + fullDisp + ' (' + (sc.status || 'Agendado') + ')';
-          html += '<div class="cal-week-slot' + (isDone ? ' done' : '') + '" onclick="focusAgendaDayFromCalendar(\'' + dIso + '\')" title="' + escapeHtml(slotTip) + '">' +
+          var slotCor = getPatientColor(getSchedulePatientObj(sc));
+          var slotStyle = slotCor
+            ? (' style="border-left:3.5px solid ' + slotCor + ';border-color:' + hexToRgba(slotCor, 0.42) + ';border-left-color:' + slotCor + ';background:' + hexToRgba(slotCor, isDone ? 0.18 : 0.12) + ';"')
+            : '';
+          html += '<div class="cal-week-slot' + (isDone ? ' done' : '') + '"'+slotStyle+' onclick="focusAgendaDayFromCalendar(\'' + dIso + '\')" title="' + escapeHtml(slotTip) + '">' +
             '<div class="wk-time-row"><span>' + escapeHtml(hrTxt) + '</span>' + (isDone ? '<span>✓</span>' : '') + '</div>' +
-            '<div class="wk-name">' + escapeHtml(shortDisp) + '</div>' +
+            '<div class="wk-name">' + renderPatientColorDot(slotCor, 6) + escapeHtml(shortDisp) + '</div>' +
           '</div>';
         }
       });
@@ -18481,11 +18934,17 @@ function renderAgendaDayStrip(weekRange, weekSchedules){
   var birthdaysByDay = collectWeekBirthdaysMap(weekRange);
   var countByDay = {};
   var vacByDay = {};
+  var stripColorsByDay = {};
   (weekSchedules || []).forEach(function(sc){
     if(!sc || !sc.data || sc.status === 'Cancelado') return;
     var isVac = sc.pacienteId === '__BLOQUEIO__' || sc.status === 'Ausência' || sc.status === 'Férias' || sc.tipo === 'Bloqueio';
     if(isVac){ vacByDay[sc.data] = true; return; }
     countByDay[sc.data] = (countByDay[sc.data] || 0) + 1;
+    var stCor = getPatientColor(getSchedulePatientObj(sc));
+    if(stCor){
+      if(!stripColorsByDay[sc.data]) stripColorsByDay[sc.data] = [];
+      stripColorsByDay[sc.data].push(stCor);
+    }
   });
 
   var html = '<div class="cal-day-strip">';
@@ -18502,6 +18961,7 @@ function renderAgendaDayStrip(weekRange, weekSchedules){
       '<span class="dp-dow">' + dayObj.dowUpper + '</span>' +
       '<span class="dp-num">' + dayObj.dayNum + '</span>' +
       '<span class="dp-meta">' + metaTxt + '</span>' +
+      renderPatientColorDotsStrip(stripColorsByDay[dIso], 4) +
     '</button>';
   });
   html += '</div>';

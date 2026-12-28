@@ -8,8 +8,8 @@ Este documento registra de forma definitiva a arquitetura, regras de negócio ap
 - **Repositório:** `matheusdochapeu-hub/C-pia-Fisioflow` (Branch: `main`)
 - **PWA & Front-End:** Single Page Application (SPA) em HTML5/Vanilla JavaScript + CSS moderno (alta performance em dispositivos móveis).
 - **Back-End / API:** Google Apps Script (`Code.gs`) integrado ao Google Sheets com arquitetura multi-tenant.
-- **Service Worker:** `fisioflow-v100` (`sw.js`).
-- **Suíte de Testes:** Node.js native test runner (`node --test test/*.test.js`) com 100% de aprovação (190 testes / 47 suítes).
+- **Service Worker:** `fisioflow-v105` (`sw.js`).
+- **Suíte de Testes:** Node.js native test runner (`node --test test/*.test.js`) com 100% de aprovação (197 testes / 48 suítes).
 
 ---
 
@@ -277,3 +277,21 @@ A interface é composta por 5 abas com proporção uniforme de 20%, sem quebra d
 - assertPinNotLocked_ registra ARGOS_PIN_LOCKED quando o limite e atingido.
 - Logs sao enviados ao console/Stackdriver do Apps Script sem e-mail nem PIN em texto claro.
 - Alertas podem ser configurados no Google Cloud Logging filtrando por ARGOS_PIN_FAIL/ARGOS_PIN_LOCKED.
+
+---
+
+## [2026-12-28 19:35] - Rodapé Play Store, ajuste tipográfico e Paleta de Cores por Paciente (6 Free / 24 Premium)
+
+### Alterações
+- **Rodapé (`v103`):** removido botão `☕ Me pague um café` (`footerPixBtn`); botão de planos atualizado para **`⭐ Planos Pró`** com classe `.btn-footer-pro` (`color: #1a0d07`, `font-weight: 800`); tagline atualizada para **`FisioFlow · Gestão para Fisioterapeutas`**.
+- **Tipografia (`v104`):** adicionada folga vertical compensada (`line-height: 1.4; padding-bottom: 3px; margin-bottom: -3px`) em `.p-card-name` (e padrão equivalente em `header.top h1` e `.name`) para impedir corte na base do `J` da fonte `Fraunces`.
+- **Paleta de Cores por Paciente (`v105`):**
+  - Replicada a paleta de **24 cores predefinidas** (sem seletor RGB) aplicada em Avatares, Pacientes, Agenda (Mês/Semana/Dia), Evoluções, Finanças e Calendários, com modal `🎨 Paleta de cores` e seção na ficha do paciente.
+  - **Separação Free vs Premium (`patient_color_palette_full`):**
+    - **Free (`FREE_PATIENT_COLOR_LIMIT = 6`):** 6 cores essenciais liberadas (`#DC2626` Vermelho, `#EA580C` Laranja, `#D97706` Âmbar, `#16A34A` Verde, `#2563EB` Azul, `#9333EA` Roxo) + opção `✕ Sem cor`.
+    - **Premium (todas as 24 cores):** libera as +18 cores adicionais da paleta; no plano Free elas aparecem com cadeado (`data-pro-locked="1"`) e selo `⭐ PREMIUM`, acionando `openUpgradeProModal('patient_color_palette_full')`, além de bloqueio lógico em `setPatientColor`, `selectPatientFormColor` e `submitPatientForm`.
+  - **Sincronização Google Drive:** coluna `Cor` adicionada à 30ª coluna (`AD`) em `buildUserDriveSheetPayload` (`Pacientes!A:AD`) e leitura em `pullAllDataFromUserDriveSheet` / `loadData`.
+- **Service Worker:** `CACHE_VERSION` atualizado para `fisioflow-v105`.
+
+### Validação
+- `node --test test/*.test.js`: **197 testes / 48 suítes, 0 falhas** (incluindo novo `test/patient_colors.test.js` cobrindo Free 6 cores, bloqueio das 18 cores Premium, Premium 24 cores, propagação em todas as abas e payload do Drive).
