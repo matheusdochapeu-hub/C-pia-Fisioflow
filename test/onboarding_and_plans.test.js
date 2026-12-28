@@ -337,14 +337,26 @@ test('Code.gs: modo user_drive cria ZERO planilhas no Drive do desenvolvedor e m
   assert.equal(regUd.needsDriveSetup, true);
   assert.equal(getCreateCount(), 0, 'Novo usuário em modo user_drive NUNCA deve criar planilha no Drive do desenvolvedor');
 
-  // 2. Vincular planilha criada no Google Drive pessoal do usuário
+  // 2. Vincular planilha criada no Google Drive pessoal do usuário exige PIN
+  const linkNoPin = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'link_user_drive_sheet',
+        usuarioId: 'usr_ud_001',
+        userDriveSheetId: 'user_personal_sheet_abc'
+      })
+    }
+  }).getContent());
+  assert.equal(linkNoPin.success, false, 'vincular planilha sem PIN deve ser recusado');
+  assert.equal(linkNoPin.requiresPin, true);
+
   const linkRes = JSON.parse(sandbox.doPost({
     postData: {
       contents: JSON.stringify({
         action: 'link_user_drive_sheet',
         usuarioId: 'usr_ud_001',
         userDriveSheetId: 'user_personal_sheet_abc',
-        spreadsheetUrl: 'https://docs.google.com/spreadsheets/d/user_personal_sheet_abc/edit'
+        currentPin: '112233'
       })
     }
   }).getContent());
@@ -407,8 +419,8 @@ test('Code.gs: modo user_drive cria ZERO planilhas no Drive do desenvolvedor e m
   assert.equal(pioneerLogin.plan, 'pro', 'Usuário pioneiro deve receber acesso Premium automático');
   assert.equal(pioneerLogin.needsMigration, true, 'Pioneiro com planilha antiga deve ser sinalizado para migração');
 
-  // Exporta dados legados para copiar ao Drive da pioneira
-  const expLeg = JSON.parse(sandbox.doPost({
+  // Exporta dados legados para copiar ao Drive da pioneira (exige PIN)
+  const expNoPin = JSON.parse(sandbox.doPost({
     postData: {
       contents: JSON.stringify({
         action: 'export_legacy_data',
@@ -416,16 +428,41 @@ test('Code.gs: modo user_drive cria ZERO planilhas no Drive do desenvolvedor e m
       })
     }
   }).getContent());
+  assert.equal(expNoPin.success, false, 'exportar dados legados sem PIN deve ser recusado');
+  assert.equal(expNoPin.requiresPin, true);
+
+  const expLeg = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'export_legacy_data',
+        usuarioId: 'usr_pioneiro_01',
+        currentPin: '445566'
+      })
+    }
+  }).getContent());
   assert.equal(expLeg.success, true);
   assert.equal(expLeg.counts.pacientes, 1);
 
   // Confirma conclusão da migração -> desvincula planilha antiga, mantém Premium e ativa user_drive
-  const confMig = JSON.parse(sandbox.doPost({
+  const confNoPin = JSON.parse(sandbox.doPost({
     postData: {
       contents: JSON.stringify({
         action: 'confirm_legacy_migration',
         usuarioId: 'usr_pioneiro_01',
         userDriveSheetId: 'pioneira_personal_drive_sheet_999'
+      })
+    }
+  }).getContent());
+  assert.equal(confNoPin.success, false, 'confirmar migração sem PIN deve ser recusado');
+  assert.equal(confNoPin.requiresPin, true);
+
+  const confMig = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'confirm_legacy_migration',
+        usuarioId: 'usr_pioneiro_01',
+        userDriveSheetId: 'pioneira_personal_drive_sheet_999',
+        currentPin: '445566'
       })
     }
   }).getContent());
@@ -521,7 +558,8 @@ test('Code.gs: conta Free não se autopromove via migração e conta legada pend
   assert.equal(reg.success, true);
   const selfUpgrade = JSON.parse(sandbox.doPost({
     postData: { contents: JSON.stringify({
-      action: 'confirm_legacy_migration', usuarioId: 'usr_free_sem_legado', userDriveSheetId: 'planilha_inventada'
+      action: 'confirm_legacy_migration', usuarioId: 'usr_free_sem_legado',
+      userDriveSheetId: 'planilha_inventada_1234567890', currentPin: '123456'
     }) }
   }).getContent());
   assert.equal(selfUpgrade.success, false, 'Conta Free não pode se autopromover via confirm_legacy_migration');
@@ -539,7 +577,8 @@ test('Code.gs: conta Free não se autopromove via migração e conta legada pend
   assert.equal(leg.success, true);
   const link = JSON.parse(sandbox.doPost({
     postData: { contents: JSON.stringify({
-      action: 'link_user_drive_sheet', usuarioId: 'usr_legado_pendente', userDriveSheetId: 'id_novo_qualquer'
+      action: 'link_user_drive_sheet', usuarioId: 'usr_legado_pendente',
+      userDriveSheetId: 'id_novo_qualquer_123456789', currentPin: '654321'
     }) }
   }).getContent());
   assert.equal(link.success, false, 'Conta legada pendente deve concluir a migração assistida antes de vincular nova planilha');
@@ -1129,7 +1168,7 @@ test('Frontend: matriz exata Free (10 ativos + recursos liberados) vs Premium (1
   assert.ok(twaGradle.includes('targetSdk 36') && twaGradle.includes('signingConfigs'), 'build.gradle do TWA deve mirar targetSdk 36 e suportar signingConfigs');
   assert.ok(twaGradle.includes("hostName: 'matheusdochapeu-hub.github.io'") && twaGradle.includes("applicationId: 'io.github.matheusdochapeu_hub.fisioflow'"), 'TWA deve apontar diretamente para o GitHub Pages sem dependência de Netlify');
   assert.ok(!htmlSource.includes('class="welcome-choice-arrow"'), 'Cards da tela inicial não devem exibir setas à direita');
-  assert.ok(swSource.includes("fisioflow-v101"), 'sw.js deve estar com CACHE_VERSION atualizado');
+  assert.ok(swSource.includes("fisioflow-v102"), 'sw.js deve estar com CACHE_VERSION atualizado');
   assert.ok(!htmlSource.includes('AKfycbyPVtxIN2llbdL63tSDVKcKOR6MHIkj6Ond_F_t-UYFAPNse63EgrMcnoBtWkVasTSH'), 'atendimentos.html não deve apontar para o Apps Script do FisioFlow original');
   assert.ok(!codeGsSource.includes('15KQib53SsZE-Se-MIfu1SmNSsIVZ8Q1J'), 'Code.gs não deve apontar para a pasta do Drive do FisioFlow original');
 });

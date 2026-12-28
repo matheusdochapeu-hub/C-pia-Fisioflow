@@ -7225,17 +7225,24 @@ async function connectAndSyncUserDrive(){
     showToast('☁️ Conectando à sua conta Google Drive...', 'ok');
     var token = await requestUserDriveAccessToken(config.calendarId || '');
     if(!config.userDriveSheetId){
+      var drivePin = prompt('Confirme seu PIN de 6 dígitos para vincular a planilha ao seu Google Drive:');
+      if(drivePin === null) return;
+      drivePin = String(drivePin).replace(/\D+/g, '');
+      if(drivePin.length !== 6){ showToast('⚠️ PIN inválido. Informe 6 dígitos para vincular o Drive.', 'err'); return; }
       var title = 'FisioFlow — ' + (config.providerName || config.calendarId || 'Meus Atendimentos');
       var created = await createUserOwnedSpreadsheet(token, title);
       await pushAllDataToUserDriveSheet(token, created.spreadsheetId);
       setUserDriveDirty(false);
       _userDriveSyncErrorNotified = false;
-      await postAction({
+      var linkRes = await postAction({
         action: 'link_user_drive_sheet',
         usuarioId: getActiveUsuarioId(),
         userDriveSheetId: created.spreadsheetId,
-        spreadsheetUrl: created.spreadsheetUrl
+        currentPin: drivePin
       });
+      if(!linkRes || linkRes.success === false){
+        throw new Error((linkRes && linkRes.error) || 'Não foi possível vincular a planilha ao seu Drive.');
+      }
       config.storageMode = 'user_drive';
       config.userDriveSheetId = created.spreadsheetId;
       config.spreadsheetUrl = created.spreadsheetUrl;
@@ -7286,9 +7293,13 @@ async function connectAndSyncUserDrive(){
 async function startLegacyToUserDriveMigration(){
   if(!config || scriptUrl() === 'demo') return;
   try {
+    var drivePin = prompt('Confirme seu PIN de 6 dígitos para migrar seus dados para o seu Google Drive:');
+    if(drivePin === null) return;
+    drivePin = String(drivePin).replace(/\D+/g, '');
+    if(drivePin.length !== 6){ showToast('⚠️ PIN inválido. Informe 6 dígitos para migrar.', 'err'); return; }
     showToast('☁️ Iniciando migração segura para o seu Google Drive...', 'ok');
     var token = await requestUserDriveAccessToken(config.calendarId || '');
-    var exp = await postAction({ action: 'export_legacy_data', usuarioId: getActiveUsuarioId() });
+    var exp = await postAction({ action: 'export_legacy_data', usuarioId: getActiveUsuarioId(), currentPin: drivePin });
     if(!exp || exp.success === false){
       throw new Error((exp && exp.error) || 'Não foi possível exportar os dados da planilha antiga.');
     }
@@ -7305,7 +7316,7 @@ async function startLegacyToUserDriveMigration(){
       action: 'confirm_legacy_migration',
       usuarioId: getActiveUsuarioId(),
       userDriveSheetId: created.spreadsheetId,
-      spreadsheetUrl: created.spreadsheetUrl
+      currentPin: drivePin
     });
     if(!confRes || confRes.success === false){
       throw new Error((confRes && confRes.error) || 'Falha ao confirmar migração no servidor.');

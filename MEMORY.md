@@ -246,3 +246,26 @@ A interface é composta por 5 abas com proporção uniforme de 20%, sem quebra d
 - Anexos clínicos só PDF/imagem raster, com magic bytes; nunca abrir blob na origem sem validação.
 - Novos PINs usam PBKDF2; manter verificação legada até migrar.
 - Pendências: 2FA/TOTP, migração de contas legadas no Drive do desenvolvedor e logging de segurança dedicado.
+
+
+## [2026-12-28 14:25] - Fase 2: endurecimento do fluxo user_drive (C-pia)
+
+### 🔍 Problema
+- As ações link_user_drive_sheet, export_legacy_data e confirm_legacy_migration eram autenticadas apenas pelo usuarioId opaco, sem PIN. Quem obtivesse esse ID poderia vincular planilha de terceiro, exportar prontuários ou confirmar migração e enviar a planilha legada para a Lixeira.
+- O link/confirm aceitava spreadsheetUrl e IDs do cliente sem validação de formato.
+
+### 🛠️ Correções Implementadas
+- Novo helper requireCurrentPinOrFail_ (usando o PinHash PBKDF2 e rate limit existentes) e normalização de Sheet ID (20+ chars alfanuméricos/_-).
+- link_user_drive_sheet, export_legacy_data e confirm_legacy_migration agora exigem currentPin/pin válido.
+- URL da planilha é derivada do ID validado, não aceita do cliente.
+- Frontend C-pia solicita o PIN antes de conectar o Drive e antes de migrar; envia currentPin às ações.
+- Testes atualizados com PIN e novos casos sem PIN para as três ações.
+- Cache do service worker para fisioflow-v102.
+
+### 🧪 Validação
+- node --test test/*.test.js: **194 testes, 0 falhas**.
+
+### 🧠 Regras & Decisões Aprendidas
+- UsuarioId não é fator de autenticação para ações destrutivas/sensíveis; exigir PIN atual.
+- Validar IDs de planilha e derivar URLs no servidor.
+- A C-pia é o único app com o fluxo completo de Drive OAuth/attachments/migração; portar para fisioflow/TOFlow/matheus/de645 exige trazer OAuth/Drive API e colunas de migração (projeto separado).

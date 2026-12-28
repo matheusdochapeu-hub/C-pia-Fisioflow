@@ -2782,6 +2782,34 @@ function doPost(e) {
     }
 
     /* ---------- Registro/Login em Modo Drive do Usuário (ZERO planilha criada no Drive do dev) ---------- */
+    // Ações sensíveis do fluxo user_drive exigem confirmação do PIN atual.
+    function normalizeUserDriveSheetId_(value) {
+      var id = String(value || '').trim();
+      return /^[A-Za-z0-9_-]{20,}$/.test(id) ? id : '';
+    }
+
+    function requireCurrentPinOrFail_(resultObj, row, rawPin) {
+      var uid = String(row[0] || '').trim();
+      var savedHash = String(row[8] || '').trim();
+      var pin = normalizeAccessPin_(rawPin);
+      if (!savedHash) {
+        resultObj.success = false;
+        resultObj.requiresPin = true;
+        resultObj.error = 'Defina um PIN de acesso antes de continuar.';
+        return false;
+      }
+      assertPinNotLocked_(uid);
+      if (!pin || !verifyAccessPin_(pin, uid, savedHash)) {
+        recordPinFailure_(uid);
+        resultObj.success = false;
+        resultObj.requiresPin = true;
+        resultObj.error = 'PIN incorreto. Confirme seu PIN de 6 dígitos para continuar.';
+        return false;
+      }
+      resetPinFailures_(uid);
+      return true;
+    }
+
     if (body.action === 'register_user' && String(body.storageMode || '').trim().toLowerCase() === 'user_drive') {
       var uSheetUd = getOrCreateMasterUsersSheet_();
       if (!uSheetUd) {
@@ -2946,6 +2974,9 @@ function doPost(e) {
         result.error = 'Conta não localizada para vincular planilha do Drive.';
         return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
       }
+      if (!requireCurrentPinOrFail_(result, recLnk.row, body.currentPin || body.pin)) {
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
       var legacyLinkId = String(recLnk.row[13] || recLnk.row[4] || '').trim();
       var userDriveLinkId = String(recLnk.row[12] || '').trim();
       var migrationLinkStatus = String(recLnk.row[14] || '').trim();
@@ -2954,13 +2985,13 @@ function doPost(e) {
         result.error = 'Sua conta antiga precisa concluir a migração assistida para o seu Google Drive antes de vincular uma nova planilha.';
         return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
       }
-      var newUdSheetId = String(body.userDriveSheetId || '').trim();
-      var newUdSheetUrl = String(body.spreadsheetUrl || (newUdSheetId ? ('https://docs.google.com/spreadsheets/d/' + newUdSheetId + '/edit') : '')).trim();
+      var newUdSheetId = normalizeUserDriveSheetId_(body.userDriveSheetId);
       if (!newUdSheetId) {
         result.success = false;
-        result.error = 'ID da planilha do Google Drive não informado.';
+        result.error = 'ID da planilha do Google Drive inválido.';
         return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
       }
+      var newUdSheetUrl = 'https://docs.google.com/spreadsheets/d/' + newUdSheetId + '/edit';
       uSheetLnk.getRange(recLnk.rowIdx, 6).setValue(newUdSheetUrl);
       uSheetLnk.getRange(recLnk.rowIdx, 8).setValue(new Date());
       uSheetLnk.getRange(recLnk.rowIdx, 12, 1, 2).setValues([['user_drive', newUdSheetId]]);
@@ -2979,6 +3010,9 @@ function doPost(e) {
         result.success = false;
         result.needsRegistration = true;
         result.error = 'Conta não localizada para migração.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+      if (!requireCurrentPinOrFail_(result, recExp.row, body.currentPin || body.pin)) {
         return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
       }
       var legIdExp = String(recExp.row[13] || recExp.row[4] || '').trim();
@@ -3026,13 +3060,16 @@ function doPost(e) {
         result.error = 'Conta não localizada para confirmar migração.';
         return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
       }
-      var migNewSheetId = String(body.userDriveSheetId || '').trim();
-      var migNewSheetUrl = String(body.spreadsheetUrl || (migNewSheetId ? ('https://docs.google.com/spreadsheets/d/' + migNewSheetId + '/edit') : '')).trim();
-      if (!migNewSheetId) {
-        result.success = false;
-        result.error = 'Informe o ID da nova planilha criada no seu Google Drive.';
+      if (!requireCurrentPinOrFail_(result, recMig.row, body.currentPin || body.pin)) {
         return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
       }
+      var migNewSheetId = normalizeUserDriveSheetId_(body.userDriveSheetId);
+      if (!migNewSheetId) {
+        result.success = false;
+        result.error = 'Informe um ID válido da nova planilha criada no seu Google Drive.';
+        return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+      }
+      var migNewSheetUrl = 'https://docs.google.com/spreadsheets/d/' + migNewSheetId + '/edit';
       var oldLegId = String(recMig.row[13] || recMig.row[4] || '').trim();
       var migUserDriveId = String(recMig.row[12] || '').trim();
       var migStatusAtual = String(recMig.row[14] || '').trim();
