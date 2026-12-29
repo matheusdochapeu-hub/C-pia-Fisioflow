@@ -1919,7 +1919,7 @@ describe('Agenda exibe atendimentos realizados sem agendamento prévio', () => {
   test('renderAgendaTab utiliza getEffectiveAgendaSchedules e adapta ações para itens vindos do Financeiro', () => {
     assert.ok(html.includes('var allAgendaItems = getEffectiveAgendaSchedules();'), 'renderAgendaTab usa getEffectiveAgendaSchedules');
     assert.ok(html.includes('if(sc._fromEntry){'), 'renderAgendaTab trata ações específicas para itens projetados do Financeiro');
-    assert.ok(html.includes('openEditEntry(\\\'\'+sc._entryId+\'\\\')'), 'editar item projetado abre openEditEntry');
+    assert.ok(html.includes('openEditEntry(\\\'\'+escapeJsAttr(sc._entryId)+\'\\\')') || html.includes('openEditEntry(\\\'\'+sc._entryId+\'\\\')'), 'editar item projetado abre openEditEntry');
   });
 });
 
