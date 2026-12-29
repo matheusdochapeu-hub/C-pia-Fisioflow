@@ -306,4 +306,57 @@ describe('Paleta de cores por paciente (6 cores Free / 24 cores Premium)', () =>
     assert.equal(modalHtml.includes('data-pro-locked'), false);
     assert.ok(!modalHtml.includes('type="color"'));
   });
+
+  it('atualiza o modal de Paleta de cores no local sem reabrir o modal (sem piscar)', async () => {
+    const { ctx, elements } = buildSandbox();
+    ctx.config = {
+      usuarioId: 'usr_pro_cor',
+      plan: 'pro',
+      planBase: 'pro',
+      storageMode: 'user_drive',
+      scriptUrl: 'https://script.google.com/macros/s/test/exec'
+    };
+    const makeBtn = (hex) => {
+      const cls = new Set();
+      return {
+        textContent: '',
+        getAttribute: (k) => (k === 'data-color' ? hex : null),
+        classList: {
+          toggle: (c, f) => (f ? cls.add(c) : cls.delete(c)),
+          contains: (c) => cls.has(c)
+        }
+      };
+    };
+    const btnBlue = makeBtn('#2563EB');
+    const btnTeal = makeBtn('#0D9488');
+    const clearCls = new Set();
+    elements.pColorModalPreview = { innerHTML: '' };
+    elements.pColorModalSelectedName = { innerHTML: '' };
+    elements.pColorModalPalette = { querySelectorAll: () => [btnBlue, btnTeal] };
+    elements.pColorModalClearBtn = {
+      classList: {
+        toggle: (c, f) => (f ? clearCls.add(c) : clearCls.delete(c)),
+        contains: (c) => clearCls.has(c)
+      }
+    };
+
+    let openModalCalls = 0;
+    ctx.openModal = () => { openModalCalls += 1; };
+    ctx.patients = [{ id: 'p1', nome: 'Dona Maria', arquivado: 'Não', cor: '' }];
+
+    await ctx.setPatientColor('p1', '#2563EB', true);
+    assert.equal(openModalCalls, 0, 'Não deve chamar openModal() ao selecionar cor (evita piscar)');
+    assert.ok(elements.pColorModalPreview.innerHTML.includes('#2563EB'));
+    assert.ok(elements.pColorModalSelectedName.innerHTML.includes('Azul'));
+    assert.equal(btnBlue.classList.contains('active'), true);
+    assert.equal(btnBlue.textContent, '✓');
+    assert.equal(btnTeal.classList.contains('active'), false);
+    assert.equal(clearCls.has('active'), false);
+
+    await ctx.setPatientColor('p1', '', true);
+    assert.equal(openModalCalls, 0, 'Não deve chamar openModal() ao remover cor');
+    assert.equal(btnBlue.classList.contains('active'), false);
+    assert.equal(clearCls.has('active'), true);
+    assert.ok(elements.pColorModalSelectedName.innerHTML.includes('Nenhuma cor selecionada'));
+  });
 });

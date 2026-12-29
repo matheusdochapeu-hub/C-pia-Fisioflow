@@ -4849,10 +4849,12 @@ function renderPatientColorPickerHtml(currentCor, mode, patientId){
     : ('selectPatientFormColor(\'\')');
   var statusId = isModal ? 'pColorModalSelectedName' : 'pFormSelectedColorName';
 
+  var clearId = isModal ? 'pColorModalClearBtn' : 'pFormClearColorBtn';
+
   return paletteHtml +
   '<div class="pcolor-footer-row">' +
     '<span id="' + statusId + '">' + (norm ? (renderPatientColorDot(norm, 10) + '<strong>' + escapeHtml(corLabel) + '</strong>') : 'Nenhuma cor selecionada') + '</span>' +
-    '<button type="button" class="pcolor-clear-btn' + (!norm ? ' active' : '') + '" data-color="" onclick="' + clearHandler + '">✕ Sem cor</button>' +
+    '<button type="button" id="' + clearId + '" class="pcolor-clear-btn' + (!norm ? ' active' : '') + '" data-color="" onclick="' + clearHandler + '">✕ Sem cor</button>' +
   '</div>';
 }
 
@@ -4880,6 +4882,8 @@ function selectPatientFormColor(hexVal){
       ? (renderPatientColorDot(norm, 10) + '<strong>' + escapeHtml(getPatientColorName(norm)) + '</strong>')
       : 'Nenhuma cor selecionada';
   }
+  var clearBtn = document.getElementById('pFormClearColorBtn');
+  if(clearBtn) clearBtn.classList.toggle('active', !norm);
   var prev = document.getElementById('pFormPhotoPreview');
   var photoData = document.getElementById('pFormPhotoData');
   var hasPhoto = !!(photoData && photoData.value);
@@ -4937,6 +4941,40 @@ function openPatientColorModal(patientId){
   openModal(html);
 }
 
+function updatePatientColorModalInPlace(p){
+  var preview = document.getElementById('pColorModalPreview');
+  if(!preview || !p) return false;
+  var curCor = getPatientColor(p);
+  var corName = getPatientColorName(curCor);
+  var dispName = getPatientDisplayName(p);
+
+  preview.innerHTML = renderPatientAvatar(p) +
+    '<div style="min-width:0;flex:1;">' +
+      '<div style="font-family:\'Fraunces\',serif;font-weight:700;font-size:15px;color:var(--ink);line-height:1.35;">' + renderPatientColorDot(curCor) + escapeHtml(dispName) + '</div>' +
+      '<div style="font-size:11.5px;color:var(--ink-soft);">' + (curCor ? ('Cor selecionada: ' + escapeHtml(corName)) : 'Sem cor definida (padrão)') + '</div>' +
+    '</div>';
+
+  var palette = document.getElementById('pColorModalPalette');
+  if(palette){
+    var btns = palette.querySelectorAll('.pcolor-swatch');
+    btns.forEach(function(b){
+      var bc = b.getAttribute('data-color') || '';
+      var isAct = bc === curCor;
+      b.classList.toggle('active', isAct);
+      if(bc && !b.getAttribute('data-pro-locked')) b.textContent = isAct ? '✓' : '';
+    });
+  }
+  var statusEl = document.getElementById('pColorModalSelectedName');
+  if(statusEl){
+    statusEl.innerHTML = curCor
+      ? (renderPatientColorDot(curCor, 10) + '<strong>' + escapeHtml(corName) + '</strong>')
+      : 'Nenhuma cor selecionada';
+  }
+  var clearBtn = document.getElementById('pColorModalClearBtn');
+  if(clearBtn) clearBtn.classList.toggle('active', !curCor);
+  return true;
+}
+
 async function setPatientColor(patientId, newColor, silent){
   var idx = (patients || []).findIndex(function(x){ return x && x.id === patientId; });
   if(idx < 0) return false;
@@ -4963,7 +5001,7 @@ async function setPatientColor(patientId, newColor, silent){
     renderReportBody();
   }
   if(document.getElementById('pColorModalPreview')){
-    openPatientColorModal(patientId);
+    updatePatientColorModalInPlace(patients[idx]);
   }
   if(!silent && typeof showToast === 'function'){
     showToast(norm ? ('🎨 Cor atualizada para ' + getPatientDisplayName(patients[idx]) + '!') : ('Cor removida de ' + getPatientDisplayName(patients[idx]) + '.'), 'ok');
@@ -22788,7 +22826,7 @@ function showUpdateToast(){
 
 if('serviceWorker' in navigator && location.protocol.indexOf('http') === 0){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('sw.js?v=108').then(function(reg){
+    navigator.serviceWorker.register('sw.js?v=109').then(function(reg){
       reg.addEventListener('updatefound', function(){
         var newWorker = reg.installing;
         if(!newWorker) return;
