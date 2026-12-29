@@ -376,7 +376,7 @@ test('Itens 11, 12, 18, 19, 20: rate limits, CSP, AndroidManifest HTTPS, jsPDF 4
   assert.ok(html.includes('https://cdnjs.cloudflare.com/ajax/libs/jspdf/4.2.1/jspdf.umd.min.js'));
   assert.ok(html.includes('integrity="sha384-qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3"'));
   assert.ok(html.includes('crossorigin="anonymous"'));
-  assert.ok(swJs.includes("fisioflow-v107"));
+  assert.ok(swJs.includes("fisioflow-v108"));
   assert.ok(html.includes('submitDevAuth') && html.includes('DEV_AUTH_FAIL_KEY'));
 });
 

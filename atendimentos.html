@@ -4921,7 +4921,7 @@ function openPatientColorModal(patientId){
       '<p style="font-size:12.5px;color:var(--ink-soft);margin:4px 0 12px;line-height:1.45;">' +
         subtitleTxt +
       '</p>' +
-      '<div id="pColorModalPreview" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:10px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-sm);' + (curCor ? ('border-left:4px solid ' + curCor + ';') : '') + '">' +
+      '<div id="pColorModalPreview" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:10px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-sm);">' +
         renderPatientAvatar(p) +
         '<div style="min-width:0;flex:1;">' +
           '<div style="font-family:\'Fraunces\',serif;font-weight:700;font-size:15px;color:var(--ink);line-height:1.35;">' + renderPatientColorDot(curCor) + escapeHtml(dispName) + '</div>' +
@@ -8739,7 +8739,7 @@ function renderSinglePatientCardHtml(p){
     : '';
 
   var patColor = getPatientColor(p);
-  var cardColorStyle = patColor ? (' style="border-left:4px solid ' + patColor + ';"') : '';
+  var cardColorStyle = '';
   var colorSwatchMini = patColor
     ? '<span style="display:inline-block;width:11px;height:11px;border-radius:999px;background:' + patColor + ';border:1px solid rgba(0,0,0,0.15);vertical-align:middle;margin-left:4px;"></span>'
     : '';
@@ -10214,7 +10214,7 @@ function renderEvolutionsTab(){
     var evPatRef = (evPat && evPat.id) ? evPat.id : (ev.pacienteId || ev.pacienteNome || '');
     var safePatRef = escapeHtml(evPatRef).replace(/'/g, "\\'");
     var evCor = getPatientColor(evPat);
-    var evCardStyle = evCor ? (' style="border-left:4px solid ' + evCor + ';"') : '';
+    var evCardStyle = '';
     return '<div class="evo-card"'+evCardStyle+'>' +
       '<div class="evo-card-head">' +
         '<div>' +
@@ -12104,7 +12104,7 @@ function renderList(){
       : (isKeptDup ? '<button class="btn-pill outline" onclick="toggleDuplicateKeep(\''+escapeJsAttr(e.id)+'\')">&minus; N&#227;o somar</button>' : '');
 
     var pCor = getPatientColor(pObj);
-    var entryColorStyle = pCor ? (' style="border-left:4px solid ' + pCor + ';"') : '';
+    var entryColorStyle = '';
 
     return '<div class="entry'+(isDup?' is-dup':'')+'"'+entryColorStyle+'>' +
       '<div class="entry-body">' +
@@ -12146,7 +12146,7 @@ function renderList(){
         var dispName = getSchedulePatientDisplayName(sc);
         var vEff = getScheduleEffectiveValor(sc);
         var scCor = getPatientColor(pObj);
-        return '<div class="entry" style="opacity:0.92;background:var(--bg);border-radius:var(--radius-xs);padding:10px;margin-bottom:6px;border:1px dashed var(--line-strong);'+(scCor ? ('border-left:4px solid '+scCor+';') : '')+'">' +
+        return '<div class="entry" style="opacity:0.92;background:var(--bg);border-radius:var(--radius-xs);padding:10px;margin-bottom:6px;border:1px dashed var(--line-strong);">' +
           '<div class="entry-body">' +
             '<div class="entry-top">' +
               renderPatientAvatar(pObj, dispName) +
@@ -13331,7 +13331,7 @@ function renderBatchPaymentGroups(){
 
     var gPat = findPatientByName(g.nome);
     var gCor = getPatientColor(gPat);
-    return '<div class="batch-pay-group"'+(gCor ? (' style="border-left:4px solid '+gCor+';"') : '')+'>' +
+    return '<div class="batch-pay-group">' +
       '<label class="batch-pay-group-head">' +
         '<input type="checkbox" class="batch-pay-patient-chk" data-patient-key="' + escapeHtml(g.key) + '" ' + (allChecked ? 'checked' : '') + ' onchange="toggleBatchPayPatient(this.dataset.patientKey, this.checked)">' +
         '<div class="batch-pay-group-info">' +
@@ -14810,7 +14810,7 @@ function renderWorkCalendar(){
     var dispName = getEntryDisplayName(e);
     var eCor = getPatientColor(findPatientByName(e.nome));
     var paidInfo = (pago && e.paymentDate) ? ' &middot; <span style="color:var(--success-ink);">Pago em '+formatDateBR(e.paymentDate)+'</span>' : '';
-    return '<div class="rep-entry-item"'+(eCor ? (' style="border-left:3.5px solid '+eCor+';padding-left:8px;"') : '')+'>' +
+    return '<div class="rep-entry-item">' +
       '<div style="min-width:0;flex:1;">' +
         '<div style="font-weight:700;color:var(--ink);">'+renderPatientColorDot(eCor)+escapeHtml(dispName)+'</div>' +
         '<div style="font-size:11px;color:var(--ink-soft);">'+(e.hora ? '&#128336; '+escapeHtml(e.hora) : 'Horário não informado')+paidInfo+'</div>' +
@@ -14828,7 +14828,7 @@ function renderWorkCalendar(){
     var dispName = getSchedulePatientDisplayName(sc);
     var scCor = getPatientColor(getSchedulePatientObj(sc));
     var vEff = getScheduleEffectiveValor(sc);
-    return '<div class="rep-entry-item" style="background:var(--bg);border-radius:var(--radius-xs);padding:6px 8px;margin-top:4px;'+(scCor ? ('border-left:3.5px solid '+scCor+';') : '')+'">' +
+    return '<div class="rep-entry-item" style="background:var(--bg);border-radius:var(--radius-xs);padding:6px 8px;margin-top:4px;">' +
       '<div style="min-width:0;flex:1;">' +
         '<div style="font-weight:700;color:var(--ink);">'+renderPatientColorDot(scCor)+escapeHtml(dispName)+'</div>' +
         '<div style="font-size:11px;color:var(--ink-soft);">&#128197; Agendado'+(sc.hora ? ' às '+escapeHtml(sc.hora) : '')+' (Previsão)</div>' +
@@ -19031,7 +19031,7 @@ function renderAgendaTab(){
     }
 
     var patCor = getPatientColor(pObj);
-    var schedCardStyle = (patCor && st !== 'Cancelado') ? (' style="border-left:4px solid ' + patCor + ';"') : '';
+    var schedCardStyle = '';
 
     return routeBeforeHtml +
       '<div class="sched-card '+stClass+'"'+schedCardStyle+'>' +
@@ -19275,7 +19275,7 @@ function renderAgendaWeekCalendar(weekRange, weekSchedules){
           var slotTip = formatDateBR(dIso) + ' ' + hrTxt + ' · ' + fullDisp + ' (' + (sc.status || 'Agendado') + ')';
           var slotCor = getPatientColor(getSchedulePatientObj(sc));
           var slotStyle = slotCor
-            ? (' style="border-left:3.5px solid ' + slotCor + ';border-color:' + hexToRgba(slotCor, 0.42) + ';border-left-color:' + slotCor + ';background:' + hexToRgba(slotCor, isDone ? 0.18 : 0.12) + ';"')
+            ? (' style="border-color:' + hexToRgba(slotCor, 0.42) + ';background:' + hexToRgba(slotCor, isDone ? 0.18 : 0.12) + ';"')
             : '';
           html += '<div class="cal-week-slot' + (isDone ? ' done' : '') + '"'+slotStyle+' onclick="focusAgendaDayFromCalendar(\'' + escapeJsAttr(dIso) + '\')" title="' + escapeHtml(slotTip) + '">' +
             '<div class="wk-time-row"><span>' + escapeHtml(hrTxt) + '</span>' + (isDone ? '<span>✓</span>' : '') + '</div>' +
@@ -22788,7 +22788,7 @@ function showUpdateToast(){
 
 if('serviceWorker' in navigator && location.protocol.indexOf('http') === 0){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('sw.js?v=107').then(function(reg){
+    navigator.serviceWorker.register('sw.js?v=108').then(function(reg){
       reg.addEventListener('updatefound', function(){
         var newWorker = reg.installing;
         if(!newWorker) return;

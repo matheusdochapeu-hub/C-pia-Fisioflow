@@ -247,8 +247,10 @@ describe('Paleta de cores por paciente (6 cores Free / 24 cores Premium)', () =>
     assert.ok(avHtml.includes('rgba(13,148,136,0.16)'));
 
     ctx.renderPatientsTab();
-    assert.ok(elements.patientsContainer.innerHTML.includes('border-left:4px solid #0D9488'));
-    assert.ok(elements.patientsContainer.innerHTML.includes('border-left:4px solid #2563EB'));
+    assert.ok(elements.patientsContainer.innerHTML.includes('#0D9488'));
+    assert.ok(elements.patientsContainer.innerHTML.includes('#2563EB'));
+    assert.ok(!elements.patientsContainer.innerHTML.includes('border-left:4px solid #0D9488'));
+    assert.ok(!elements.patientsContainer.innerHTML.includes('border-left:4px solid #2563EB'));
     assert.ok(elements.patientsContainer.innerHTML.includes('Paleta de cores'));
 
     ctx.setAgendaViewMode('month');
@@ -258,25 +260,32 @@ describe('Paleta de cores por paciente (6 cores Free / 24 cores Premium)', () =>
 
     ctx.agendaSelectedDay = '2026-12-10';
     ctx.setAgendaViewMode('week');
-    assert.ok(elements.agendaCalendarGrid.innerHTML.includes('border-left:3.5px solid #0D9488'));
-    assert.ok(elements.agendaCalendarGrid.innerHTML.includes('border-left:3.5px solid #2563EB'));
+    assert.ok(elements.agendaCalendarGrid.innerHTML.includes('#0D9488'));
+    assert.ok(elements.agendaCalendarGrid.innerHTML.includes('#2563EB'));
+    assert.ok(!elements.agendaCalendarGrid.innerHTML.includes('border-left:3.5px solid #0D9488'));
+    assert.ok(!elements.agendaCalendarGrid.innerHTML.includes('border-left:3.5px solid #2563EB'));
 
     ctx.agendaAnchorDate = '2026-12-10';
     ctx.setAgendaViewMode('day');
     assert.ok(elements.agendaCalendarGrid.innerHTML.includes('cal-pat-dot'));
-    assert.ok(elements.agendaDayList.innerHTML.includes('border-left:4px solid #0D9488'));
-    assert.ok(elements.agendaDayList.innerHTML.includes('border-left:4px solid #2563EB'));
+    assert.ok(elements.agendaDayList.innerHTML.includes('#0D9488'));
+    assert.ok(elements.agendaDayList.innerHTML.includes('#2563EB'));
+    assert.ok(!elements.agendaDayList.innerHTML.includes('border-left:4px solid #0D9488'));
+    assert.ok(!elements.agendaDayList.innerHTML.includes('border-left:4px solid #2563EB'));
 
     ctx.renderEvolutionsTab();
-    assert.ok(elements.evosFeedContainer.innerHTML.includes('border-left:4px solid #0D9488'));
+    assert.ok(elements.evosFeedContainer.innerHTML.includes('#0D9488'));
+    assert.ok(!elements.evosFeedContainer.innerHTML.includes('border-left:4px solid #0D9488'));
     assert.ok(elements.evosFeedContainer.innerHTML.includes('patient-color-dot'));
 
     ctx.renderList();
-    assert.ok(elements.entryList.innerHTML.includes('border-left:4px solid #0D9488'));
+    assert.ok(elements.entryList.innerHTML.includes('#0D9488'));
+    assert.ok(!elements.entryList.innerHTML.includes('border-left:4px solid #0D9488'));
     ctx.renderWorkCalendar();
     assert.ok(elements.calGrid.innerHTML.includes('cal-pat-dot'));
     assert.ok(elements.calGrid.innerHTML.includes('#0D9488'));
-    assert.ok(elements.calDayDetails.innerHTML.includes('border-left:3.5px solid #0D9488'));
+    assert.ok(elements.calDayDetails.innerHTML.includes('#0D9488'));
+    assert.ok(!elements.calDayDetails.innerHTML.includes('border-left:3.5px solid #0D9488'));
 
     // Payload do Google Drive inclui coluna Cor
     const sheetPayload = ctx.buildUserDriveSheetPayload({ pacientes: ctx.patients });
